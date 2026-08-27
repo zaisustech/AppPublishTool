@@ -8,7 +8,7 @@
   "properties": {
     "template": {
       "type": "string",
-      "description": "Template-pack id, e.g. \"bold-hero\" or \"clean-minimal\"."
+      "description": "Default template-pack id (e.g. \"bold-hero\" or \"clean-minimal\") used by any screen that doesn't set its own `template`."
     },
     "screens": {
       "type": "array",
@@ -27,6 +27,10 @@
             "items": { "type": "string" },
             "description": "Additional captured screenshots beyond `source`, for multi-image templates (e.g. two-phones)."
           },
+          "template": {
+            "type": "string",
+            "description": "Overrides the manifest's default `template` for this one screen, so a set can mix templates."
+          },
           "feature": {
             "type": "string",
             "description": "Identifier of the app-facts capability this screen showcases."
@@ -41,7 +45,24 @@
           "showStatusBar": { "type": "boolean" },
           "showSignal": { "type": "boolean" },
           "showBattery": { "type": "boolean" },
-          "showDynamicIsland": { "type": "boolean" }
+          "showDynamicIsland": { "type": "boolean" },
+          "rendered": {
+            "type": "object",
+            "description": "Present once `screenshots render` has produced this screen; absent before then or if it failed. Written back into the manifest directly — there is no separate telemetry file.",
+            "required": ["path", "template", "textOverflow"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Workspace-relative path to the rendered PNG (never absolute)."
+              },
+              "template": {
+                "type": "string",
+                "description": "The template actually used for this render (the screen's own override, or the manifest default, at render time)."
+              },
+              "textOverflow": { "type": "boolean" }
+            }
+          }
         }
       }
     }

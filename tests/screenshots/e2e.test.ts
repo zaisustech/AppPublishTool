@@ -6,7 +6,7 @@ import { planScreenshots } from "../../src/screenshots/planning.js";
 import { renderManifest } from "../../src/screenshots/renderer/index.js";
 import { validateScreenshots } from "../../src/screenshots/validation.js";
 import { validateManifestSchema } from "../../src/screenshots/manifestValidation.js";
-import { findTemplate, ScreenshotManifest } from "../../src/screenshots/types.js";
+import { ScreenshotManifest } from "../../src/screenshots/types.js";
 import { AppFacts } from "../../src/state/appFacts.js";
 import { useTempFixture, FIXTURES_ROOT } from "../helpers/tempFixture.js";
 
@@ -80,11 +80,9 @@ describe("screenshot pipeline end-to-end: capture -> plan -> render -> validate"
       expect(outcome.rendered).toHaveLength(1);
 
       // 4. validate — the rendered set must pass every check.
-      const template = findTemplate(templateId)!;
       const report = await validateScreenshots({
         manifest,
         rendered: outcome.rendered,
-        requiredDimensions: { width: template.canvasWidth, height: template.canvasHeight },
       });
 
       expect(report.valid).toBe(true);

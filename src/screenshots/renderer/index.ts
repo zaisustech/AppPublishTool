@@ -2,13 +2,16 @@ import path from "node:path";
 import { promises as fs } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, Browser } from "playwright";
-import { findTemplate, ScreenEntry, ScreenshotManifest } from "../types.js";
+import { resolveScreenTemplate, ScreenEntry, ScreenshotManifest } from "../types.js";
+import { screenshotFilename } from "../slug.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const TEMPLATES_ROOT = path.join(__dirname, "..", "templates");
 
 export interface RenderTelemetry {
   screen: ScreenEntry;
+  /** The template this screen actually rendered with (its own override, or the manifest default). */
+  templateId: string;
   outputPath: string;
   /** True if the rendered DOM reported the copy overflowing its container — read by `validate`. */
   textOverflow: boolean;
@@ -21,6 +24,7 @@ export interface RenderOutcome {
 
 export interface RenderOptions {
   manifest: ScreenshotManifest;
+  /** Flat output directory — every screen's PNG is written directly here, named from its headline. */
   outputDir: string;
   /** Resolves a manifest screen's `source` to an absolute path of the real captured screenshot. */
   resolveScreenshotPath: (source: string) => string;
@@ -49,29 +53,30 @@ function toScreenshotData(screen: ScreenEntry, screenshotUrls: string[]): Record
 }
 
 /**
- * Renders every screen in a manifest to a PNG using the named template:
- * navigate to the template file, inject data via `window.__APP_SCREENSHOT_DATA__`
- * (read by every template before its own script finishes), then screenshot the
- * poster element at the template's declared canvas size.
+ * Renders every screen in a manifest to a PNG. Each screen resolves its own
+ * template (its `template` field, or the manifest's default) independently,
+ * so a single manifest can mix templates for visual variety: navigate to
+ * that screen's template file, inject data via `window.__APP_SCREENSHOT_DATA__`
+ * (read by every template before its own script finishes), then screenshot
+ * the poster element at that template's declared canvas size.
  */
 export async function renderManifest(options: RenderOptions): Promise<RenderOutcome> {
-  const template = findTemplate(options.manifest.template);
-  if (!template) {
-    throw new Error(`Unknown template "${options.manifest.template}"`);
-  }
-
-  await fs.mkdir(options.outputDir, { recursive: true });
-
   const launch = options.launchBrowser ?? (() => chromium.launch());
   const browser = await launch();
   const rendered: RenderTelemetry[] = [];
   const errors: RenderOutcome["errors"] = [];
 
-  try {
-    const templateFileUrl = pathToFileURL(path.join(TEMPLATES_ROOT, template.file)).href;
+  await fs.mkdir(options.outputDir, { recursive: true });
 
+  try {
     for (let i = 0; i < options.manifest.screens.length; i++) {
       const screen = options.manifest.screens[i];
+      const template = resolveScreenTemplate(options.manifest, screen);
+      if (!template) {
+        errors.push({ screen, message: `Unknown template "${screen.template ?? options.manifest.template}"` });
+        continue;
+      }
+
       const screenshotPaths = [screen.source, ...(screen.sources ?? [])].map((source) =>
         options.resolveScreenshotPath(source)
       );
@@ -103,6 +108,7 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
           toScreenshotData(screen, screenshotUrls)
         );
 
+        const templateFileUrl = pathToFileURL(path.join(TEMPLATES_ROOT, template.file)).href;
         await page.goto(templateFileUrl);
 
         // The marketing copy block (`.copy`) has no fixed height — its text wraps
@@ -124,15 +130,15 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
           return copyRect.bottom > deviceRect.top;
         });
 
-        const outputPath = path.join(options.outputDir, `${String(i + 1).padStart(2, "0")}-${path.basename(screen.source, path.extname(screen.source))}.png`);
+        const outputPath = path.join(options.outputDir, screenshotFilename(screen.headline, i + 1));
 
         const posterHandle = (await page.$(template.posterSelector)) ?? (await page.$("body"));
         if (!posterHandle) {
-          throw new Error("template has no .poster element or body to screenshot");
+          throw new Error(`template "${template.id}" has no ${template.posterSelector} element or body to screenshot`);
         }
         await posterHandle.screenshot({ path: outputPath });
 
-        rendered.push({ screen, outputPath, textOverflow });
+        rendered.push({ screen, templateId: template.id, outputPath, textOverflow });
       } finally {
         await page.close();
       }

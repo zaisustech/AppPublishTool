@@ -256,16 +256,16 @@ h1 .accent { color:#5f57d7; }
         <img id="appScreen" alt="Actual app screen">
         <div class="placeholder">Inject your actual app screenshot</div>
 
-        <div class="statusbar">
+        <div class="statusbar" id="statusbar">
           <div id="statusTime" class="time">9:41</div>
           <div class="status-right">
-            <div class="signal"><i></i><i></i><i></i><i></i></div>
+            <div class="signal" id="signal"><i></i><i></i><i></i><i></i></div>
             <div class="wifi"></div>
-            <div class="battery"><div class="battery-fill"></div></div>
+            <div class="battery" id="battery"><div class="battery-fill"></div></div>
           </div>
         </div>
 
-        <div class="dynamic-island"></div>
+        <div class="dynamic-island" id="dynamicIsland"></div>
       </div>
     </div>
   </section>
@@ -291,7 +291,20 @@ h1 .accent { color:#5f57d7; }
   - description    (plain text)
   - screenshot     (any local path, absolute path, file URL, data URL, or HTTP URL)
   - statusTime
+
+  Optional visibility toggles (default: shown) — use these when the injected
+  screenshot already has its own real status bar baked in, to avoid a doubled
+  status bar:
+  - showStatusBar  (hides/shows the whole synthetic status bar row)
+  - showSignal
+  - showBattery
+  - showDynamicIsland
 */
+
+function toggle(id, enabled) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = enabled ? "" : "none";
+}
 
 window.setScreenshotData = function(data = {}) {
   const get = (id) => document.getElementById(id);
@@ -312,6 +325,11 @@ window.setScreenshotData = function(data = {}) {
   if (data.statusTime !== undefined) {
     get("statusTime").textContent = data.statusTime;
   }
+
+  if (data.showStatusBar !== undefined) toggle("statusbar", data.showStatusBar);
+  if (data.showSignal !== undefined) toggle("signal", data.showSignal);
+  if (data.showBattery !== undefined) toggle("battery", data.showBattery);
+  if (data.showDynamicIsland !== undefined) toggle("dynamicIsland", data.showDynamicIsland);
 
   if (data.screenshot) {
     const image = get("appScreen");

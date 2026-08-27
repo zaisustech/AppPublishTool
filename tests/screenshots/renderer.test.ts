@@ -118,6 +118,39 @@ describe("renderManifest", () => {
   );
 
   it(
+    "bold-hero supports showStatusBar (hides its synthetic status bar for real screenshots that already have one)",
+    async () => {
+      const outputDir = await tempOutputDir();
+      const plainManifest = manifestFor("bold-hero");
+      const hiddenManifest: ScreenshotManifest = {
+        template: "bold-hero",
+        screens: [{ ...plainManifest.screens[0], showStatusBar: false }],
+      };
+
+      const plainOutcome = await renderManifest({
+        manifest: plainManifest,
+        outputDir: path.join(outputDir, "plain"),
+        resolveScreenshotPath: () => RAW_SCREENSHOT,
+      });
+      const hiddenOutcome = await renderManifest({
+        manifest: hiddenManifest,
+        outputDir: path.join(outputDir, "hidden"),
+        resolveScreenshotPath: () => RAW_SCREENSHOT,
+      });
+
+      expect(hiddenOutcome.errors).toEqual([]);
+      const plainBytes = await fs.readFile(plainOutcome.rendered[0].outputPath);
+      const hiddenBytes = await fs.readFile(hiddenOutcome.rendered[0].outputPath);
+      expect(Buffer.compare(plainBytes, hiddenBytes)).not.toBe(0);
+
+      const info = await readPngInfo(hiddenOutcome.rendered[0].outputPath);
+      expect(info.width).toBe(1290);
+      expect(info.height).toBe(2796);
+    },
+    30_000
+  );
+
+  it(
     "re-rendering an unchanged manifest against unchanged inputs produces equivalent PNG output",
     async () => {
       const outputDir = await tempOutputDir();
@@ -160,4 +193,76 @@ describe("renderManifest", () => {
     },
     30_000
   );
+
+  it(
+    "a manifest can mix templates: each screen resolves its own override, falling back to the manifest default",
+    async () => {
+      const outputDir = await tempOutputDir();
+      const manifest: ScreenshotManifest = {
+        template: "bold-hero",
+        screens: [
+          { source: "home.png", feature: "camera", headline: "Default template", subheadline: "Uses bold-hero" },
+          {
+            source: "home.png",
+            template: "clean-minimal",
+            feature: "camera",
+            headline: "Overridden template",
+            subheadline: "Uses clean-minimal",
+          },
+          {
+            source: "home.png",
+            template: "hero-phone",
+            feature: "camera",
+            headline: "Third template",
+            subheadline: "Uses hero-phone",
+          },
+        ],
+      };
+
+      const outcome = await renderManifest({
+        manifest,
+        outputDir,
+        resolveScreenshotPath: () => RAW_SCREENSHOT,
+      });
+
+      expect(outcome.errors).toEqual([]);
+      expect(outcome.rendered.map((r) => r.templateId)).toEqual(["bold-hero", "clean-minimal", "hero-phone"]);
+
+      const boldHeroInfo = await readPngInfo(outcome.rendered[0].outputPath);
+      const cleanMinimalInfo = await readPngInfo(outcome.rendered[1].outputPath);
+      const heroPhoneInfo = await readPngInfo(outcome.rendered[2].outputPath);
+
+      expect(boldHeroInfo).toMatchObject({ width: 1290, height: 2796 });
+      expect(cleanMinimalInfo).toMatchObject({ width: 1290, height: 2796 });
+      expect(heroPhoneInfo).toMatchObject({ width: 430, height: 932 });
+
+      // Output is flat — every screen's PNG lands directly in outputDir, named
+      // from its own headline, not grouped into a per-template subfolder.
+      for (const r of outcome.rendered) {
+        expect(path.dirname(r.outputPath)).toBe(outputDir);
+      }
+      expect(outcome.rendered.map((r) => path.basename(r.outputPath))).toEqual([
+        "default-template-1.png",
+        "overridden-template-2.png",
+        "third-template-3.png",
+      ]);
+    },
+    30_000
+  );
+
+  it("reports an error (not a crash) for a screen naming an unknown template", async () => {
+    const outputDir = await tempOutputDir();
+    const manifest: ScreenshotManifest = {
+      template: "bold-hero",
+      screens: [
+        { source: "home.png", template: "does-not-exist", feature: "camera", headline: "H", subheadline: "S" },
+      ],
+    };
+
+    const outcome = await renderManifest({ manifest, outputDir, resolveScreenshotPath: () => RAW_SCREENSHOT });
+
+    expect(outcome.rendered).toEqual([]);
+    expect(outcome.errors).toHaveLength(1);
+    expect(outcome.errors[0].message).toContain("does-not-exist");
+  });
 });

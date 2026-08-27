@@ -1,6 +1,14 @@
 node_modules/
 dist/
+# .publisher/ holds only JSON pipeline state (app-facts.json, config.json,
+# screenshot manifest/telemetry) — always regenerable, never binary content.
 .publisher/
+# Default rendered-screenshot preview output (src/state/config.ts) — regenerable
+# CLI output, at the project root so it's easy for a human to find and browse.
+# Raw screenshots (default: screenshots-raw/) are deliberately NOT ignored here —
+# they're source material a project usually wants to keep/commit, same as
+# example-mock/screenshots-raw/ below.
+screenshots-preview/
 tests/tmp/
 *.tsbuildinfo
 .DS_Store

@@ -1,3 +1,13 @@
+/** A screen's render result, written back into its manifest entry — no separate telemetry file. */
+export interface RenderedInfo {
+  /** Workspace-relative path (never absolute) to the rendered PNG. */
+  path: string;
+  /** The template actually used (the screen's own override, or the manifest default, at render time). */
+  template: string;
+  /** True if the rendered DOM reported the copy overflowing its container. */
+  textOverflow: boolean;
+}
+
 export interface ScreenEntry {
   source: string;
   feature: string;
@@ -5,6 +15,8 @@ export interface ScreenEntry {
   subheadline: string;
   /** Additional screenshots beyond `source`, for multi-image templates (e.g. two-phones). */
   sources?: string[];
+  /** Overrides the manifest's default template for this one screen — lets a set mix templates for visual variety. */
+  template?: string;
   badge?: string;
   statusTime?: string;
   bezelRotation?: number | string;
@@ -14,11 +26,22 @@ export interface ScreenEntry {
   showSignal?: boolean;
   showBattery?: boolean;
   showDynamicIsland?: boolean;
+  /** Present once `screenshots render` has produced this screen; absent before then or if it failed. */
+  rendered?: RenderedInfo;
 }
 
 export interface ScreenshotManifest {
+  /** Default template used by any screen that doesn't set its own `template`. */
   template: string;
   screens: ScreenEntry[];
+}
+
+/** Resolves the effective template for one screen: its own override, else the manifest default. */
+export function resolveScreenTemplate(
+  manifest: Pick<ScreenshotManifest, "template">,
+  screen: Pick<ScreenEntry, "template">
+): TemplateDefinition | undefined {
+  return findTemplate(screen.template ?? manifest.template);
 }
 
 export type TemplateId = "bold-hero" | "clean-minimal" | "hero-phone" | "two-phones";

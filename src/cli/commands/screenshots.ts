@@ -2,18 +2,13 @@ import path from "node:path";
 import { promises as fs } from "node:fs";
 import { captureScreenshots } from "../../screenshots/capture.js";
 import { planScreenshots } from "../../screenshots/planning.js";
-import { renderManifest, RenderOutcome } from "../../screenshots/renderer/index.js";
+import { renderManifest, RenderTelemetry } from "../../screenshots/renderer/index.js";
 import { validateScreenshots } from "../../screenshots/validation.js";
 import { validateManifestSchema, validateManifestSources } from "../../screenshots/manifestValidation.js";
-import { findTemplate, ScreenshotManifest } from "../../screenshots/types.js";
-import {
-  rawScreenshotsDir,
-  manifestPath,
-  draftManifestPath,
-  renderedDir,
-  telemetryPath,
-} from "../../screenshots/paths.js";
+import { ScreenshotManifest } from "../../screenshots/types.js";
+import { manifestPath } from "../../screenshots/paths.js";
 import { readAppFacts } from "../../state/appFacts.js";
+import { readConfig, resolveScreenshotsOutputDir, resolveScreenshotsRawDir } from "../../state/config.js";
 
 async function readJson<T>(filePath: string): Promise<T | null> {
   try {
@@ -28,8 +23,17 @@ async function writeJson(filePath: string, value: unknown): Promise<void> {
   await fs.writeFile(filePath, JSON.stringify(value, null, 2) + "\n", "utf8");
 }
 
-export async function runCaptureCommand(cwd: string, screens: string[], from?: string): Promise<number> {
-  const rawDir = rawScreenshotsDir(cwd);
+async function resolveRawDir(cwd: string, override?: string): Promise<string> {
+  return override ? path.resolve(cwd, override) : resolveScreenshotsRawDir(cwd, await readConfig(cwd));
+}
+
+export async function runCaptureCommand(
+  cwd: string,
+  screens: string[],
+  from?: string,
+  rawDirOverride?: string
+): Promise<number> {
+  const rawDir = await resolveRawDir(cwd, rawDirOverride);
   const importFromDir = from ? path.resolve(cwd, from) : undefined;
   const result = await captureScreenshots({ rawDir, requestedScreens: screens, importFromDir });
 
@@ -50,11 +54,10 @@ export async function runCaptureCommand(cwd: string, screens: string[], from?: s
   return result.gaps.length > 0 ? 1 : 0;
 }
 
-export async function runPlanCommand(cwd: string, draftPath?: string): Promise<number> {
-  const draftFile = draftPath ?? draftManifestPath(cwd);
-  const draft = await readJson<ScreenshotManifest>(draftFile);
+export async function runPlanCommand(cwd: string, rawDirOverride?: string): Promise<number> {
+  const draft = await readJson<ScreenshotManifest>(manifestPath(cwd));
   if (!draft) {
-    console.error(`Could not read draft manifest at ${draftFile}. Provide one with --draft <path>.`);
+    console.error(`Could not read ${manifestPath(cwd)}. Run \`zapp init\` first, or create it yourself.`);
     return 1;
   }
 
@@ -64,7 +67,7 @@ export async function runPlanCommand(cwd: string, draftPath?: string): Promise<n
     return 1;
   }
 
-  const rawDir = rawScreenshotsDir(cwd);
+  const rawDir = await resolveRawDir(cwd, rawDirOverride);
   let capturedFiles: string[] = [];
   try {
     capturedFiles = await fs.readdir(rawDir);
@@ -91,14 +94,47 @@ export async function runPlanCommand(cwd: string, draftPath?: string): Promise<n
   return rejected.length > 0 ? 1 : 0;
 }
 
-export async function runRenderCommand(cwd: string): Promise<number> {
+/**
+ * Removes stale PNGs left over in the output directory from a previous
+ * render (e.g. a headline changed, so the old flat-named file is now
+ * orphaned) — scans the output directory's actual current contents rather
+ * than trusting any remembered history, so it works whether or not a
+ * `plan` happened in between. Only ever touches `.png` files, and only
+ * ones not part of this run's fresh output — never a blind wipe of the
+ * (possibly user-chosen) directory.
+ */
+async function cleanupStaleOutputs(outputDir: string, keepAbsolutePaths: Set<string>): Promise<void> {
+  let existing: string[];
+  try {
+    existing = await fs.readdir(outputDir);
+  } catch {
+    return;
+  }
+
+  for (const name of existing) {
+    if (!name.toLowerCase().endsWith(".png")) continue;
+    const absolutePath = path.join(outputDir, name);
+    if (keepAbsolutePaths.has(absolutePath)) continue;
+    try {
+      await fs.unlink(absolutePath);
+    } catch {
+      // Already gone, or a permissions issue — leave it alone.
+    }
+  }
+}
+
+export async function runRenderCommand(
+  cwd: string,
+  outputDirOverride?: string,
+  rawDirOverride?: string
+): Promise<number> {
   const manifest = await readJson<ScreenshotManifest>(manifestPath(cwd));
   if (!manifest) {
     console.error(`No manifest found at ${manifestPath(cwd)}. Run \`zapp screenshots plan\` first.`);
     return 1;
   }
 
-  const rawDir = rawScreenshotsDir(cwd);
+  const rawDir = await resolveRawDir(cwd, rawDirOverride);
   let capturedFiles: string[] = [];
   try {
     capturedFiles = await fs.readdir(rawDir);
@@ -113,18 +149,44 @@ export async function runRenderCommand(cwd: string): Promise<number> {
     return 1;
   }
 
-  const outputDir = path.join(renderedDir(cwd), manifest.template);
+  const outputDir = outputDirOverride
+    ? path.resolve(cwd, outputDirOverride)
+    : resolveScreenshotsOutputDir(cwd, await readConfig(cwd));
 
-  const outcome: RenderOutcome = await renderManifest({
+  const outcome = await renderManifest({
     manifest,
     outputDir,
     resolveScreenshotPath: (source) => path.join(rawDir, source),
   });
 
-  await writeJson(telemetryPath(cwd), outcome);
+  await cleanupStaleOutputs(outputDir, new Set(outcome.rendered.map((r) => r.outputPath)));
 
+  const renderedByScreen = new Map<ScreenshotManifest["screens"][number], RenderTelemetry>(
+    outcome.rendered.map((r) => [r.screen, r])
+  );
+  const updatedManifest: ScreenshotManifest = {
+    ...manifest,
+    screens: manifest.screens.map((screen) => {
+      const telemetry = renderedByScreen.get(screen);
+      if (!telemetry) {
+        const { rendered: _dropped, ...rest } = screen;
+        return rest;
+      }
+      return {
+        ...screen,
+        rendered: {
+          path: path.relative(cwd, telemetry.outputPath),
+          template: telemetry.templateId,
+          textOverflow: telemetry.textOverflow,
+        },
+      };
+    }),
+  };
+  await writeJson(manifestPath(cwd), updatedManifest);
+
+  console.log(`Preview output directory: ${outputDir}`);
   for (const r of outcome.rendered) {
-    console.log(`  ✓ ${r.outputPath}${r.textOverflow ? " (text overflow!)" : ""}`);
+    console.log(`  ✓ [${r.templateId}] ${path.relative(cwd, r.outputPath)}${r.textOverflow ? " (text overflow!)" : ""}`);
   }
   for (const e of outcome.errors) {
     console.log(`  ✗ ${e.screen.source} — ${e.message}`);
@@ -140,28 +202,28 @@ export async function runValidateCommand(cwd: string): Promise<number> {
     return 1;
   }
 
-  const outcome = await readJson<RenderOutcome>(telemetryPath(cwd));
-  if (!outcome) {
-    console.error(`No render telemetry found at ${telemetryPath(cwd)}. Run \`zapp screenshots render\` first.`);
+  const rendered: RenderTelemetry[] = [];
+  for (const screen of manifest.screens) {
+    if (!screen.rendered) continue;
+    rendered.push({
+      screen,
+      templateId: screen.rendered.template,
+      outputPath: path.resolve(cwd, screen.rendered.path),
+      textOverflow: screen.rendered.textOverflow,
+    });
+  }
+
+  if (rendered.length === 0) {
+    console.error("No rendered screens found in the manifest. Run `zapp screenshots render` first.");
     return 1;
   }
 
-  const template = findTemplate(manifest.template);
-  if (!template) {
-    console.error(`Unknown template "${manifest.template}".`);
-    return 1;
-  }
-
-  const report = await validateScreenshots({
-    manifest,
-    rendered: outcome.rendered,
-    requiredDimensions: { width: template.canvasWidth, height: template.canvasHeight },
-  });
+  const report = await validateScreenshots({ manifest, rendered });
 
   console.log(`Expected ${report.expectedCount} screenshot(s), rendered ${report.actualCount}.`);
   for (const file of report.files) {
     const status = file.errors.length === 0 ? "✓" : "✗";
-    console.log(`  ${status} ${file.path}${file.errors.length ? ` — ${file.errors.join("; ")}` : ""}`);
+    console.log(`  ${status} ${path.relative(cwd, file.path)}${file.errors.length ? ` — ${file.errors.join("; ")}` : ""}`);
   }
 
   console.log(report.valid ? "Validation passed." : "Validation FAILED — this blocks downstream use.");

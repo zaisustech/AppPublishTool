@@ -41,7 +41,6 @@ describe("validateScreenshots", () => {
       const report = await validateScreenshots({
         manifest,
         rendered: outcome.rendered,
-        requiredDimensions: { width: 1290, height: 2796 },
       });
 
       expect(report.valid).toBe(true);
@@ -57,13 +56,12 @@ describe("validateScreenshots", () => {
       screens: [{ source: "home.png", feature: "camera", headline: "H", subheadline: "S" }],
     };
     const fakeTelemetry: RenderTelemetry[] = [
-      { screen: manifest.screens[0], outputPath: "/nonexistent/output.png", textOverflow: false },
+      { screen: manifest.screens[0], templateId: "bold-hero", outputPath: "/nonexistent/output.png", textOverflow: false },
     ];
 
     const report = await validateScreenshots({
       manifest,
       rendered: fakeTelemetry,
-      requiredDimensions: { width: 1290, height: 2796 },
     });
 
     expect(report.valid).toBe(false);
@@ -79,11 +77,15 @@ describe("validateScreenshots", () => {
     };
     const outcome = await renderManifest({ manifest, outputDir, resolveScreenshotPath: () => RAW_SCREENSHOT });
 
-    // Require a size the bold-hero template does not actually render at.
+    // The file is a real 1290x2796 bold-hero render; claim it was rendered with
+    // hero-phone (430x932) instead, simulating a dimensions/template mismatch.
+    const mismatchedTelemetry: RenderTelemetry[] = [
+      { ...outcome.rendered[0], templateId: "hero-phone" },
+    ];
+
     const report = await validateScreenshots({
       manifest,
-      rendered: outcome.rendered,
-      requiredDimensions: { width: 1242, height: 2688 },
+      rendered: mismatchedTelemetry,
     });
 
     expect(report.valid).toBe(false);
@@ -103,7 +105,6 @@ describe("validateScreenshots", () => {
     const report = await validateScreenshots({
       manifest,
       rendered: [], // simulate only one (of two) screens having rendered — none here for a clean shortfall
-      requiredDimensions: { width: 1290, height: 2796 },
     });
 
     expect(report.expectedCount).toBe(2);
@@ -118,13 +119,17 @@ describe("validateScreenshots", () => {
       screens: [{ source: "home.png", feature: "camera", headline: "H", subheadline: "S" }],
     };
     const fakeTelemetry: RenderTelemetry[] = [
-      { screen: manifest.screens[0], outputPath: path.join(FIXTURES_ROOT, "screenshots", "raw", "home.png"), textOverflow: true },
+      {
+        screen: manifest.screens[0],
+        templateId: "bold-hero",
+        outputPath: path.join(FIXTURES_ROOT, "screenshots", "raw", "home.png"),
+        textOverflow: true,
+      },
     ];
 
     const report = await validateScreenshots({
       manifest,
       rendered: fakeTelemetry,
-      requiredDimensions: { width: 320, height: 640 },
     });
 
     expect(report.files[0].textOverflow).toBe(true);

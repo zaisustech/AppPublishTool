@@ -184,7 +184,6 @@ describe("two-phones template", () => {
       const report = await validateScreenshots({
         manifest,
         rendered: outcome.rendered,
-        requiredDimensions: { width: 430, height: 932 },
       });
       expect(report.valid).toBe(true);
     },

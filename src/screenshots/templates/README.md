@@ -33,9 +33,13 @@ same way regardless of which template is selected.
 
 ## Optional fields
 
-- `clean-minimal` additionally supports `bezelRotation`, `screenshotFit`,
-  `screenshotPosition`, `showStatusBar`, `showSignal`, `showBattery`, and
-  `showDynamicIsland`.
+- `bold-hero` and `clean-minimal` both support `showStatusBar`, `showSignal`,
+  `showBattery`, and `showDynamicIsland` — set `showStatusBar: false` whenever
+  the injected screenshot already has its own real status bar baked in
+  (i.e. almost always, for a genuine device/simulator screenshot), to avoid a
+  doubled status bar.
+- `clean-minimal` additionally supports `bezelRotation`, `screenshotFit`, and
+  `screenshotPosition`.
 - `two-phones` additionally supports `screenshot2` (its second screenshot slot,
   populated by the renderer from a manifest screen's `sources[0]`) and
   `screenshotFit` (`"contain"` default, or `"cover"`; applied to both phones).
@@ -73,7 +77,7 @@ format, dimensions, image count) still apply in full.
 
 | id | file | canvas | slots | notes |
 | --- | --- | --- | --- | --- |
-| `bold-hero` | `bold-hero/template.html` | 1290x2796 | 1 | Ported from the repo's original `app-store-dynamic-template1.html`. Dark/violet palette, title-first layout. Supports only the required field set above. |
+| `bold-hero` | `bold-hero/template.html` | 1290x2796 | 1 | Ported from the repo's original `app-store-dynamic-template1.html`. Dark/violet palette, title-first layout. Supports the required field set plus `showStatusBar`/`showSignal`/`showBattery`/`showDynamicIsland`. |
 | `clean-minimal` | `clean-minimal/template.html` | 1290x2796 | 1 | Ported from the repo's original `app-store-dynamic-template2.html`. Warm cream/tan palette, badge-led centered copy. Supports the full optional field set, a responsive `.scaler` wrapper, and a `@media print` rule that pins export to the exact canvas size. |
 | `hero-phone` | `hero-phone/template.html` | 430x932 | 1 | Ported from the repo's original `app-store-template-hero-phone.html`. Dark warm-brown palette, single centered phone above stacked badge/title/subtitle copy. Original file used its own `window.injectScreenshot(src)` with no copy-injection API; a `setScreenshotData` wrapper was added on top of the unchanged visual design to conform to the template-pack contract. |
 | `two-phones` | `two-phones/template.html` | 430x932 | 2 | Ported from the repo's original `app-store-two-phones.html`. Cream palette, two overlapping rotated phones. Original file used its own `window.injectScreenshot(slot, file, fit)` per phone slot with no copy-injection API; a `setScreenshotData` wrapper (with `screenshot`/`screenshot2`) was added on top of the unchanged visual design to conform to the template-pack contract. |
