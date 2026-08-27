@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://zapp/schemas/screenshot-manifest.schema.json",
+  "title": "ScreenshotManifest",
+  "type": "object",
+  "required": ["template", "screens"],
+  "additionalProperties": false,
+  "properties": {
+    "template": {
+      "type": "string",
+      "description": "Template-pack id, e.g. \"bold-hero\" or \"clean-minimal\"."
+    },
+    "screens": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["source", "feature", "headline", "subheadline"],
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "Path to a real captured raw screenshot (relative to the raw-screenshots directory)."
+          },
+          "sources": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Additional captured screenshots beyond `source`, for multi-image templates (e.g. two-phones)."
+          },
+          "feature": {
+            "type": "string",
+            "description": "Identifier of the app-facts capability this screen showcases."
+          },
+          "headline": { "type": "string" },
+          "subheadline": { "type": "string" },
+          "badge": { "type": "string" },
+          "statusTime": { "type": "string" },
+          "bezelRotation": { "type": ["number", "string"] },
+          "screenshotFit": { "type": "string" },
+          "screenshotPosition": { "type": "string" },
+          "showStatusBar": { "type": "boolean" },
+          "showSignal": { "type": "boolean" },
+          "showBattery": { "type": "boolean" },
+          "showDynamicIsland": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

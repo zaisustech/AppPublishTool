@@ -1,0 +1,88 @@
+schema: spec-driven
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+# Add your tech stack, conventions, style guides, domain knowledge, etc.
+context: |
+  Product: Zapp - a local-first TypeScript CLI plus AI-agent skill
+  suite that automates publishing an existing Expo/React Native app to the
+  iOS App Store and Google Play. It orchestrates existing specialist tools
+  rather than reimplementing them: ASC (App Store Connect), a GPC/equivalent
+  Google Play adapter, EAS Build, EAS Submit, and a custom deterministic
+  HTML/CSS + Playwright screenshot renderer. See Zapp-PRDv2.md at
+  the repo root for the full PRD (Version 1.0, implementation-ready draft,
+  27 August 2026). The prior "app-publish" CLI PRD has been retired; do not
+  reference app-publishPRD.md, it no longer exists.
+
+  Core principle: skills guide AI reasoning; the Zapp CLI verifies
+  facts and controls workflow state; specialist CLIs (ASC/GPC/EAS) execute
+  platform actions. The AI may reason but must never guess app identity,
+  privacy facts, store resources, or workflow state.
+
+  Tech stack: TypeScript / Node.js CLI. Production builds/binary submission
+  MUST go through EAS Build / EAS Submit only (no custom IPA/AAB pipeline).
+  Screenshot rendering uses Playwright/Chromium over reusable HTML/CSS
+  templates. A custom YAML-based workflow state engine may be used for v1
+  instead of XState.
+
+  Architecture (PRD section 12): src/cli, src/discovery, src/validation,
+  src/workflow, src/integrations/{asc,gpc,eas}, src/screenshots/{templates,
+  renderer,assets}, src/state, src/shared; skills/{zapp,
+  app-analysis,ios-publishing,android-publishing,store-content,
+  store-screenshots}; workflows/*.yaml; schemas/*.schema.json;
+  store/{shared,ios,android}.
+
+  Identity resolution: never derive ios.bundleIdentifier or android.package
+  from the app name. Resolve the effective Expo config via
+  `npx expo config --type public --json` (preferred over reading app.json
+  directly, since the project may use app.config.js/ts). If an enabled
+  platform lacks its required identifier, publishing MUST block.
+
+  Canonical facts: discovery writes `.publisher/app-facts.json`. Every fact
+  carries a status of VERIFIED, INFERRED, UNKNOWN, CONFLICTED, or
+  NEEDS_USER_INPUT - UNKNOWN is always preferred to guessing.
+
+  Conventions:
+  - Every create-capable workflow follows CHECK -> REUSE | CREATE | UPDATE
+    | BLOCK: resolve configured identity, validate it, query the remote
+    store, reuse if it exists, otherwise create the exact configured
+    resource. Never create before checking existence.
+  - Store mutation safety follows discover -> plan -> explicit apply;
+    mutating commands should support --dry-run / --plan / --confirm.
+  - Screenshot planning must use real app screens only - never invent app
+    UI or claim unsupported features; manifests feed a deterministic
+    render -> validate pipeline (PNG format, required dimensions, image
+    count, text overflow, per-platform requirements).
+  - Privacy facts come from source/dependency/permission/network evidence,
+    not LLM conclusion alone; never claim "no data collected" without
+    evidence.
+  - Secrets are never committed, printed, or logged; prefer
+    keychain/external tool credential storage.
+  - Source-of-truth precedence when facts conflict: resolved Expo config >
+    actual source code > package/dependency manifests > native config >
+    EAS config > Git history > PRD > README > other docs > user
+    assumptions. Documentation must not override contradictory source
+    evidence without confirmation.
+  - We use conventional commits.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always include a "Non-goals" section
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

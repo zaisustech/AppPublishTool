@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://zapp/schemas/evidence.schema.json",
+  "title": "Evidence",
+  "type": "object",
+  "required": ["source", "detail"],
+  "additionalProperties": false,
+  "properties": {
+    "source": {
+      "type": "string",
+      "enum": [
+        "resolved-expo-config",
+        "source-code",
+        "package-manifest",
+        "native-config",
+        "eas-config",
+        "git-history",
+        "prd",
+        "readme",
+        "other-docs",
+        "user-assumption"
+      ]
+    },
+    "detail": { "type": "string" }
+  }
+}

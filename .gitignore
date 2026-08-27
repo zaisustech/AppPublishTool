@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.publisher/
+tests/tmp/
+*.tsbuildinfo
+.DS_Store
