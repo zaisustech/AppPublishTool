@@ -35,6 +35,13 @@ screenshot slot. Edit it to try different copy, templates, or optional fields
 (`rendered: { path, template, textOverflow, sourceUpscaleFactor }`, a
 workspace-relative path) directly back into this same file.
 
+Every screen also gets a `gradientColors: [start, end]` background override.
+If a screen doesn't set its own, `zapp screenshots plan` fills in a
+randomized pair (written back into the manifest, so it's visible/editable)
+suited to that screen's resolved template — pale pastel tones for the three
+light-themed templates, deep dark tones for `hero-phone`. Set it explicitly
+per screen to pick specific colors instead.
+
 `sourceUpscaleFactor` is how much the source screenshot had to be scaled up
 to fill its template slot. `object-fit` scales uniformly — it never distorts
 proportions — but a small source scaled up a lot looks soft rather than

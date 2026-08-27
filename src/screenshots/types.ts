@@ -28,6 +28,13 @@ export interface ScreenEntry {
   showSignal?: boolean;
   showBattery?: boolean;
   showDynamicIsland?: boolean;
+  /**
+   * Background gradient override for this screen, as a [start, end] CSS
+   * color pair (any valid CSS color: hex, hsl(), rgb(), named color). If
+   * omitted, `screenshots plan` fills in a randomized pair suited to the
+   * resolved template's light/dark theme.
+   */
+  gradientColors?: [string, string];
   /** Present once `screenshots render` has produced this screen; absent before then or if it failed. */
   rendered?: RenderedInfo;
 }
@@ -57,6 +64,8 @@ export interface TemplateDefinition {
   posterSelector: string;
   /** Number of screenshots this template expects (`source` plus `sources`). */
   screenshotSlots: number;
+  /** Whether this template's default background/text pairing is light or dark — used to pick a randomized gradient that won't clash. */
+  theme: "light" | "dark";
 }
 
 export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
@@ -67,6 +76,7 @@ export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
     canvasHeight: 2796,
     posterSelector: ".poster",
     screenshotSlots: 1,
+    theme: "light",
   },
   {
     id: "clean-minimal",
@@ -75,6 +85,7 @@ export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
     canvasHeight: 2796,
     posterSelector: ".poster",
     screenshotSlots: 1,
+    theme: "light",
   },
   {
     id: "hero-phone",
@@ -83,6 +94,7 @@ export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
     canvasHeight: 932,
     posterSelector: ".artboard",
     screenshotSlots: 1,
+    theme: "dark",
   },
   {
     id: "two-phones",
@@ -91,6 +103,7 @@ export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
     canvasHeight: 932,
     posterSelector: ".artboard",
     screenshotSlots: 2,
+    theme: "light",
   },
 ];
 

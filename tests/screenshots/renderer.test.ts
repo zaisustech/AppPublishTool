@@ -251,6 +251,37 @@ describe("renderManifest", () => {
   );
 
   it(
+    "gradientColors changes rendered output for every template",
+    async () => {
+      const outputDir = await tempOutputDir();
+      for (const template of ["bold-hero", "clean-minimal", "hero-phone", "two-phones"]) {
+        const plainManifest = manifestFor(template);
+        const gradientManifest: ScreenshotManifest = {
+          template,
+          screens: [{ ...plainManifest.screens[0], gradientColors: ["#ff0000", "#0000ff"] }],
+        };
+
+        const plainOutcome = await renderManifest({
+          manifest: plainManifest,
+          outputDir: path.join(outputDir, `${template}-plain`),
+          resolveScreenshotPath: () => RAW_SCREENSHOT,
+        });
+        const gradientOutcome = await renderManifest({
+          manifest: gradientManifest,
+          outputDir: path.join(outputDir, `${template}-gradient`),
+          resolveScreenshotPath: () => RAW_SCREENSHOT,
+        });
+
+        expect(gradientOutcome.errors).toEqual([]);
+        const plainBytes = await fs.readFile(plainOutcome.rendered[0].outputPath);
+        const gradientBytes = await fs.readFile(gradientOutcome.rendered[0].outputPath);
+        expect(Buffer.compare(plainBytes, gradientBytes)).not.toBe(0);
+      }
+    },
+    60_000
+  );
+
+  it(
     "measures sourceUpscaleFactor when a low-resolution source is scaled up to fill its slot",
     async () => {
       const outputDir = await tempOutputDir();

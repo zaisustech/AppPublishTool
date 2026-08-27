@@ -58,6 +58,7 @@ function toScreenshotData(screen: ScreenEntry, screenshotUrls: string[]): Record
     showSignal: screen.showSignal,
     showBattery: screen.showBattery,
     showDynamicIsland: screen.showDynamicIsland,
+    gradientColors: screen.gradientColors,
   };
 }
 

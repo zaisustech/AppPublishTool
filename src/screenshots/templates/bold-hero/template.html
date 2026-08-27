@@ -6,6 +6,10 @@
 <title>App Store Screenshot — Dynamic Template</title>
 <style>
 @page { size: 1290px 2796px; margin: 0; }
+:root {
+  --gradient-1: #fbfbfd;
+  --gradient-2: #f3f4f9;
+}
 * { box-sizing: border-box; }
 html, body { width:1290px; height:2796px; margin:0; overflow:hidden; }
 
@@ -23,7 +27,7 @@ body {
   background:
     radial-gradient(ellipse 70% 35% at 52% 7%, rgba(107,98,232,.14), transparent 70%),
     radial-gradient(ellipse 65% 42% at 50% 88%, rgba(116,108,240,.12), transparent 72%),
-    linear-gradient(180deg,#fbfbfd 0%,#f3f4f9 100%);
+    linear-gradient(180deg,var(--gradient-1) 0%,var(--gradient-2) 100%);
 }
 
 /* ───────────── COPY ───────────── */
@@ -89,8 +93,10 @@ h1 .accent { color:#5f57d7; }
 }
 
 .phone {
-  width:1008px;
-  height:1950px;
+  /* 6.9-inch iPhone geometry. Inner screen = 906 × 1964,
+     matching the 1290 × 2796 App Store canvas ratio exactly. */
+  width:950px;
+  height:2008px;
   position:relative;
   padding:22px;
   border-radius:138px;
@@ -103,9 +109,11 @@ h1 .accent { color:#5f57d7; }
 }
 
 .screen {
-  width:100%;
-  height:100%;
-  position:relative;
+  width:906px;
+  height:1964px;
+  position:absolute;
+  top:22px;
+  left:22px;
   overflow:hidden;
   border-radius:116px;
   background:linear-gradient(180deg,#fafafc,#f3f4f8);
@@ -115,7 +123,7 @@ h1 .accent { color:#5f57d7; }
   display:none;
   width:100%;
   height:100%;
-  object-fit:cover;
+  object-fit:contain; /* never stretch or crop the injected screenshot */
   object-position:center top;
 }
 
@@ -223,14 +231,14 @@ h1 .accent { color:#5f57d7; }
 }
 .phone::before {
   left:-7px;
-  top:405px;
+  top:466px;
   width:7px;
   height:110px;
   box-shadow:0 142px 0 #15161b, 0 284px 0 #15161b;
 }
 .phone::after {
   right:-7px;
-  top:610px;
+  top:725px;
   width:7px;
   height:178px;
 }
@@ -299,6 +307,10 @@ h1 .accent { color:#5f57d7; }
   - showSignal
   - showBattery
   - showDynamicIsland
+
+  Optional background:
+  - gradientColors: [start, end]  (any valid CSS color; replaces the default
+    background gradient's two stops)
 */
 
 function toggle(id, enabled) {
@@ -308,6 +320,12 @@ function toggle(id, enabled) {
 
 window.setScreenshotData = function(data = {}) {
   const get = (id) => document.getElementById(id);
+
+  if (data.screenshotFit !== undefined) {
+    const fit = String(data.screenshotFit).toLowerCase();
+    get("appScreen").style.objectFit =
+      ["contain", "cover", "fill", "none", "scale-down"].includes(fit) ? fit : "contain";
+  }
 
   if (data.badge !== undefined) {
     get("badge").textContent = data.badge;
@@ -330,6 +348,11 @@ window.setScreenshotData = function(data = {}) {
   if (data.showSignal !== undefined) toggle("signal", data.showSignal);
   if (data.showBattery !== undefined) toggle("battery", data.showBattery);
   if (data.showDynamicIsland !== undefined) toggle("dynamicIsland", data.showDynamicIsland);
+
+  if (data.gradientColors && data.gradientColors.length === 2) {
+    document.documentElement.style.setProperty("--gradient-1", data.gradientColors[0]);
+    document.documentElement.style.setProperty("--gradient-2", data.gradientColors[1]);
+  }
 
   if (data.screenshot) {
     const image = get("appScreen");

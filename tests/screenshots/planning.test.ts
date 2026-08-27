@@ -67,6 +67,43 @@ describe("planScreenshots", () => {
     expect(rejected[0].reason).toContain("no supporting evidence");
   });
 
+  it("fills in a randomized gradientColors pair for an accepted screen that doesn't set its own", () => {
+    const draft: ScreenshotManifest = {
+      template: "bold-hero",
+      screens: [{ source: "home.png", feature: "camera", headline: "Snap it", subheadline: "Right from the app" }],
+    };
+    const appFacts = makeAppFacts([
+      { id: "camera", label: "Camera", installed: true, imported: true, configured: true, used: true, evidence: [] },
+    ]);
+
+    const { manifest } = planScreenshots({ draftManifest: draft, capturedFiles: ["home.png"], appFacts });
+
+    expect(manifest.screens[0].gradientColors).toHaveLength(2);
+    expect(manifest.screens[0].gradientColors?.[0]).not.toBe(manifest.screens[0].gradientColors?.[1]);
+  });
+
+  it("never overwrites a screen's own explicit gradientColors", () => {
+    const draft: ScreenshotManifest = {
+      template: "bold-hero",
+      screens: [
+        {
+          source: "home.png",
+          feature: "camera",
+          headline: "Snap it",
+          subheadline: "Right from the app",
+          gradientColors: ["#111111", "#222222"],
+        },
+      ],
+    };
+    const appFacts = makeAppFacts([
+      { id: "camera", label: "Camera", installed: true, imported: true, configured: true, used: true, evidence: [] },
+    ]);
+
+    const { manifest } = planScreenshots({ draftManifest: draft, capturedFiles: ["home.png"], appFacts });
+
+    expect(manifest.screens[0].gradientColors).toEqual(["#111111", "#222222"]);
+  });
+
   it("produces a manifest that validates against schemas/screenshot-manifest.schema.json", async () => {
     const draft: ScreenshotManifest = {
       template: "clean-minimal",

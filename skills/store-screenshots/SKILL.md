@@ -81,6 +81,7 @@ For every screen:
 - `badge` is optional short eyebrow text (e.g. "NEW", "UPDATED").
 - `template` (optional, per screen) overrides the manifest default — this is how you vary templates across the set.
 - For a screen using `two-phones`, also set `sources: ["second-screen.png"]` for the second phone.
+- `gradientColors` (optional, per screen) is a `[start, end]` CSS color pair for the background gradient. Leave it unset unless the user wants a specific look — `zapp screenshots plan` automatically fills in a randomized pair suited to the resolved template's light/dark theme and writes it back into the manifest.
 
 Replace every `TODO-*` placeholder before running `zapp screenshots plan` — it re-validates the manifest in place and drops (not preserves) any screen that still fails, reporting why to the console.
 
