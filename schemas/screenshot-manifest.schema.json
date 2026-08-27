@@ -60,7 +60,11 @@
                 "type": "string",
                 "description": "The template actually used for this render (the screen's own override, or the manifest default, at render time)."
               },
-              "textOverflow": { "type": "boolean" }
+              "textOverflow": { "type": "boolean" },
+              "sourceUpscaleFactor": {
+                "type": "number",
+                "description": "How much the source screenshot was scaled up to fill its slot; >1.5 tends to look soft. Absent if unmeasured."
+              }
             }
           }
         }

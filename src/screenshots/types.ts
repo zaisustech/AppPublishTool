@@ -6,6 +6,8 @@ export interface RenderedInfo {
   template: string;
   /** True if the rendered DOM reported the copy overflowing its container. */
   textOverflow: boolean;
+  /** How much the source screenshot was scaled up to fill its slot; >1.5 tends to look soft. Absent if unmeasured. */
+  sourceUpscaleFactor?: number;
 }
 
 export interface ScreenEntry {

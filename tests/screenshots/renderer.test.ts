@@ -250,6 +250,21 @@ describe("renderManifest", () => {
     30_000
   );
 
+  it(
+    "measures sourceUpscaleFactor when a low-resolution source is scaled up to fill its slot",
+    async () => {
+      const outputDir = await tempOutputDir();
+      const outcome = await renderManifest({
+        manifest: manifestFor("bold-hero"),
+        outputDir,
+        resolveScreenshotPath: () => RAW_SCREENSHOT, // home.png is 320x640 — smaller than bold-hero's slot
+      });
+
+      expect(outcome.rendered[0].sourceUpscaleFactor).toBeGreaterThan(1);
+    },
+    30_000
+  );
+
   it("reports an error (not a crash) for a screen naming an unknown template", async () => {
     const outputDir = await tempOutputDir();
     const manifest: ScreenshotManifest = {

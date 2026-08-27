@@ -15,6 +15,15 @@ export interface RenderTelemetry {
   outputPath: string;
   /** True if the rendered DOM reported the copy overflowing its container — read by `validate`. */
   textOverflow: boolean;
+  /**
+   * How much the primary screenshot had to be scaled up (displayed slot
+   * width ÷ the source image's natural width) to fill its slot. >1 means
+   * upscaling; undefined if it couldn't be measured. This is never a
+   * distortion — `object-fit` scales uniformly — but a low-resolution
+   * source scaled up a lot will look soft, which can *read* as "stretched"
+   * even though nothing is non-uniformly stretched.
+   */
+  sourceUpscaleFactor?: number;
 }
 
 export interface RenderOutcome {
@@ -130,6 +139,17 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
           return copyRect.bottom > deviceRect.top;
         });
 
+        // Measures the primary <img>'s natural (source) resolution against its
+        // displayed slot size. `object-fit` never distorts proportions (it scales
+        // uniformly), but a small source scaled up a lot looks soft — worth
+        // surfacing so it isn't mistaken for a template bug.
+        const sourceUpscaleFactor = await page.evaluate(() => {
+          const img = document.querySelector("img") as HTMLImageElement | null;
+          if (!img || !img.naturalWidth) return undefined;
+          const displayWidth = img.getBoundingClientRect().width;
+          return displayWidth / img.naturalWidth;
+        });
+
         const outputPath = path.join(options.outputDir, screenshotFilename(screen.headline, i + 1));
 
         const posterHandle = (await page.$(template.posterSelector)) ?? (await page.$("body"));
@@ -138,7 +158,7 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
         }
         await posterHandle.screenshot({ path: outputPath });
 
-        rendered.push({ screen, templateId: template.id, outputPath, textOverflow });
+        rendered.push({ screen, templateId: template.id, outputPath, textOverflow, sourceUpscaleFactor });
       } finally {
         await page.close();
       }

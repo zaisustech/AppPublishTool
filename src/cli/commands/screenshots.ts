@@ -178,6 +178,7 @@ export async function runRenderCommand(
           path: path.relative(cwd, telemetry.outputPath),
           template: telemetry.templateId,
           textOverflow: telemetry.textOverflow,
+          sourceUpscaleFactor: telemetry.sourceUpscaleFactor,
         },
       };
     }),
@@ -210,6 +211,7 @@ export async function runValidateCommand(cwd: string): Promise<number> {
       templateId: screen.rendered.template,
       outputPath: path.resolve(cwd, screen.rendered.path),
       textOverflow: screen.rendered.textOverflow,
+      sourceUpscaleFactor: screen.rendered.sourceUpscaleFactor,
     });
   }
 
@@ -224,6 +226,9 @@ export async function runValidateCommand(cwd: string): Promise<number> {
   for (const file of report.files) {
     const status = file.errors.length === 0 ? "✓" : "✗";
     console.log(`  ${status} ${path.relative(cwd, file.path)}${file.errors.length ? ` — ${file.errors.join("; ")}` : ""}`);
+    for (const warning of file.warnings) {
+      console.log(`    ⚠ ${warning}`);
+    }
   }
 
   console.log(report.valid ? "Validation passed." : "Validation FAILED — this blocks downstream use.");

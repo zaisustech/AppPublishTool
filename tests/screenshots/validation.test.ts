@@ -138,6 +138,27 @@ describe("validateScreenshots", () => {
   });
 
   it(
+    "warns (but does not invalidate) a screen whose source was upscaled a lot to fill its slot",
+    async () => {
+      const outputDir = await tempOutputDir();
+      const manifest: ScreenshotManifest = {
+        template: "bold-hero",
+        screens: [{ source: "home.png", feature: "camera", headline: "Snap it", subheadline: "In one tap." }],
+      };
+      const outcome = await renderManifest({ manifest, outputDir, resolveScreenshotPath: () => RAW_SCREENSHOT });
+
+      const upscaledTelemetry: RenderTelemetry[] = [{ ...outcome.rendered[0], sourceUpscaleFactor: 2.5 }];
+
+      const report = await validateScreenshots({ manifest, rendered: upscaledTelemetry });
+
+      expect(report.valid).toBe(true);
+      expect(report.files[0].errors).toEqual([]);
+      expect(report.files[0].warnings.some((w) => w.includes("scaled up 2.5x"))).toBe(true);
+    },
+    30_000
+  );
+
+  it(
     "detects real text overflow produced by deliberately overlong copy at render time",
     async () => {
       const outputDir = await tempOutputDir();

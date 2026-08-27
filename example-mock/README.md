@@ -32,8 +32,16 @@ screens — one per template (`bold-hero`, `clean-minimal`, `hero-phone`,
 screenshot slot. Edit it to try different copy, templates, or optional fields
 (`showStatusBar`, `bezelRotation`, `screenshotFit`, ...); rerun `plan` →
 `render` → `validate` to see the result. `render` writes each screen's result
-(`rendered: { path, template, textOverflow }`, a workspace-relative path)
-directly back into this same file.
+(`rendered: { path, template, textOverflow, sourceUpscaleFactor }`, a
+workspace-relative path) directly back into this same file.
+
+`sourceUpscaleFactor` is how much the source screenshot had to be scaled up
+to fill its template slot. `object-fit` scales uniformly — it never distorts
+proportions — but a small source scaled up a lot looks soft rather than
+distorted, which can be mistaken for a template bug. `zapp screenshots
+validate` reports a non-blocking `⚠` warning whenever a screen's factor
+exceeds 1.5x; it never affects `valid`. The fix for a soft screenshot is a
+higher-resolution capture, not a template change.
 
 Rendered PNGs land flat in `screenshots-preview/` (gitignored, regenerable) —
 no per-template subfolder, one file per screen, named from its own headline

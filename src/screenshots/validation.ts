@@ -3,6 +3,9 @@ import { readPngInfo } from "./pngInfo.js";
 import { findTemplate, ScreenshotManifest } from "./types.js";
 import { RenderTelemetry } from "./renderer/index.js";
 
+/** Below this upscale factor, a source image being scaled up to fill its slot is unremarkable. */
+const SOURCE_UPSCALE_WARNING_THRESHOLD = 1.5;
+
 export interface DimensionRequirement {
   width: number;
   height: number;
@@ -18,6 +21,12 @@ export interface FileValidationResult {
   actualDimensions?: { width: number; height: number };
   textOverflow: boolean;
   errors: string[];
+  /**
+   * Quality heads-ups that don't block use (unlike `errors`) — e.g. a source
+   * screenshot small enough that filling its slot required a large upscale,
+   * which looks soft/zoomed rather than crisp. Never affects `valid`.
+   */
+  warnings: string[];
 }
 
 export interface ValidationReport {
@@ -36,11 +45,18 @@ export interface ValidateOptions {
 
 async function validateFile(telemetry: RenderTelemetry): Promise<FileValidationResult> {
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   const template = findTemplate(telemetry.templateId);
   const requiredDimensions = template ? { width: template.canvasWidth, height: template.canvasHeight } : undefined;
   if (!requiredDimensions) {
     errors.push(`unknown template "${telemetry.templateId}" — cannot determine required dimensions`);
+  }
+
+  if (telemetry.sourceUpscaleFactor !== undefined && telemetry.sourceUpscaleFactor > SOURCE_UPSCALE_WARNING_THRESHOLD) {
+    warnings.push(
+      `source screenshot was scaled up ${telemetry.sourceUpscaleFactor.toFixed(1)}x to fill its slot — it will look soft; consider a higher-resolution capture`
+    );
   }
 
   let exists = true;
@@ -61,6 +77,7 @@ async function validateFile(telemetry: RenderTelemetry): Promise<FileValidationR
       requiredDimensions,
       textOverflow: telemetry.textOverflow,
       errors,
+      warnings,
     };
   }
 
@@ -94,6 +111,7 @@ async function validateFile(telemetry: RenderTelemetry): Promise<FileValidationR
     actualDimensions: pngInfo.isPng ? { width: pngInfo.width!, height: pngInfo.height! } : undefined,
     textOverflow: telemetry.textOverflow,
     errors,
+    warnings,
   };
 }
 
@@ -102,7 +120,9 @@ async function validateFile(telemetry: RenderTelemetry): Promise<FileValidationR
  * dimensions (looked up per-file from the template it actually rendered
  * with, since a manifest can mix templates), expected image count, and text
  * overflow. Any failure makes the whole report `valid: false` — validation
- * failures block downstream use, they are never merely a warning.
+ * failures block downstream use, they are never merely a warning. Quality
+ * heads-ups (like a low-resolution source) are reported separately as
+ * `warnings` and never affect `valid`.
  */
 export async function validateScreenshots(options: ValidateOptions): Promise<ValidationReport> {
   const files = await Promise.all(options.rendered.map((telemetry) => validateFile(telemetry)));
