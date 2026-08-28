@@ -45,6 +45,11 @@ export async function runApplyCommand(cwd: string, confirm: boolean): Promise<nu
 
     // Summary
     if (!confirm) {
+      const actions = result.plan.platforms.map((p) => p.action);
+      if (actions.every((a) => a === "BLOCK")) {
+        console.log("Result: All platforms blocked — resolve issues above before publishing.");
+        return 1;
+      }
       const hasCreate = result.plan.platforms.some(
         (p) => p.bundleId?.action === "CREATE" || p.action === "CREATE"
       );

@@ -151,6 +151,96 @@ describe("zapp metadata apply", () => {
     expect(result.executed[0].action).toBe("REUSE");
   });
 
+  it("blocks (never CREATEs) when listing existing App Info Localizations fails — a failed list is not the same as an empty one", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await writeMetadata(root, "en-US", { name: "Test App" }, { whatsNew: "Bug fixes" });
+
+    const plan = createMockPlan({
+      locales: [{
+        locale: "en-US",
+        appInfoValid: true,
+        appInfoErrors: [],
+        versionInfoValid: true,
+        versionInfoErrors: [],
+      }],
+    });
+
+    const ascExecutor = vi.fn()
+      .mockRejectedValueOnce(new Error("ASC session expired")) // listAppInfoLocalizations fails
+      .mockResolvedValueOnce({ stdout: "[]" }); // findEditableVersion (none found)
+
+    const result = await runMetadataApply({
+      root,
+      appId: "app-123",
+      appInfoId: "info-456",
+      confirm: true,
+      plan,
+      ascExecutor,
+    });
+
+    // Must NOT resolve to CREATE — that would risk a duplicate create against
+    // a locale that might already exist but couldn't be confirmed.
+    expect(result.localeResolutions[0].appInfo.action).toBe("BLOCK");
+    expect(result.localeResolutions[0].appInfo.detail).toContain("Could not list");
+    // No create/update call should have been attempted for app-info-localization.
+    expect(result.executed.find((e) => e.resource === "app-info-localization")).toBeUndefined();
+  });
+
+  it("blocks (never CREATEs) when listing existing Version Localizations fails", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await writeMetadata(root, "en-US", { name: "Test App" }, { whatsNew: "Bug fixes" });
+
+    const plan = createMockPlan({
+      locales: [{
+        locale: "en-US",
+        appInfoValid: true,
+        appInfoErrors: [],
+        versionInfoValid: true,
+        versionInfoErrors: [],
+      }],
+    });
+
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({ stdout: "[]" }) // listAppInfoLocalizations
+      .mockResolvedValueOnce({ stdout: '[{"id":"ver-1","version":"1.0.0","state":"PREPARE_FOR_SUBMISSION"}]' }) // findEditableVersion
+      .mockRejectedValueOnce(new Error("ASC session expired")); // listVersionLocalizations fails
+
+    const result = await runMetadataApply({
+      root,
+      appId: "app-123",
+      appInfoId: "info-456",
+      confirm: true,
+      plan,
+      ascExecutor,
+    });
+
+    expect(result.localeResolutions[0].versionInfo.action).toBe("BLOCK");
+    expect(result.localeResolutions[0].versionInfo.detail).toContain("Could not list");
+    expect(result.executed.find((e) => e.resource === "version-localization")).toBeUndefined();
+  });
+
+  it("does not call findEditableVersion (or require asc) when ascExecutor is not provided (Android-only projects)", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+
+    const plan = createMockPlan({ locales: [] });
+    const gpcExecutor = vi.fn().mockResolvedValue({ stdout: "[]" });
+
+    // No ascExecutor at all — an Android-only project should never need `asc`.
+    const result = await runMetadataApply({
+      root,
+      appId: "",
+      appInfoId: "",
+      confirm: false,
+      plan,
+      gpcExecutor,
+    });
+
+    expect(result.editableVersion).toBeNull();
+  });
+
   it("reports a clear failure (not a silent skip) when app-info.json has no name for a new locale", async () => {
     const root = await useTempFixture("capability-fixture");
     cleanupDirs.push(root);
@@ -498,5 +588,54 @@ describe("zapp metadata apply", () => {
     expect(result.androidPush).not.toBeNull();
     expect(result.androidPush!.pushed).toBe(true);
     expect(result.executed.some((e) => e.resource === "listings")).toBe(true);
+  });
+
+  it("reports a clear error (not a silent skip) when the Android metadata path exists but isn't a directory", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+
+    // Create store/android/metadata/com.example.app as a FILE, not a directory.
+    const metadataParent = path.join(root, "store", "android", "metadata");
+    await fs.mkdir(metadataParent, { recursive: true });
+    await fs.writeFile(path.join(metadataParent, "com.example.app"), "not a directory");
+
+    const factsDir = path.join(root, ".publisher");
+    await fs.mkdir(factsDir, { recursive: true });
+    await fs.writeFile(path.join(factsDir, "app-facts.json"), JSON.stringify({
+      schemaVersion: 1,
+      project: { type: "expo", name: "Test" },
+      platforms: {
+        android: {
+          enabled: true,
+          packageName: { value: "com.example.app", status: "VERIFIED", evidence: [] },
+        },
+      },
+      capabilities: [],
+      privacy: {},
+      analysis: { understandingScore: 50 },
+      blockers: [],
+      conflicts: [],
+      storeResources: [],
+    }, null, 2));
+
+    const plan = createMockPlan({ android: [] });
+    const gpcExecutor = vi.fn();
+
+    const result = await runMetadataApply({
+      root,
+      appId: "app-123",
+      appInfoId: "info-456",
+      confirm: true,
+      plan,
+      gpcExecutor,
+    });
+
+    expect(result.androidPush).not.toBeNull();
+    expect(result.androidPush!.pushed).toBe(false);
+    expect(result.androidPush!.detail).toContain("not a directory");
+    // Must be reported, not silently skipped.
+    expect(result.executed.some((e) => e.resource === "listings" && !e.success)).toBe(true);
+    // gpc metadata push must never have been attempted against a non-directory path.
+    expect(gpcExecutor).not.toHaveBeenCalled();
   });
 });

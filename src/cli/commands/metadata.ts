@@ -3,6 +3,7 @@ import { runMetadataApply } from "../../metadata/apply.js";
 import { readAppFacts } from "../../state/appFacts.js";
 import { findAscApp, checkAscAuth, checkAscToolAvailable } from "../../integrations/asc/index.js";
 import { findAppInfo } from "../../integrations/asc/metadata.js";
+import { defaultAscCommandExecutor } from "../../integrations/asc/toolCheck.js";
 import type { GpcMetadataIssue } from "../../integrations/gpc/metadata.js";
 
 function printAndroidPlan(android: GpcMetadataIssue[]) {
@@ -27,7 +28,10 @@ const STATUS_ICON: Record<string, string> = {
 export async function runMetadataPlanCommand(cwd: string): Promise<number> {
   try {
     const facts = await readAppFacts(cwd);
-    const report = await runMetadataPlan({ root: cwd, appFacts: facts });
+    // Pass a real ASC executor so live category validation (src/metadata/plan.ts)
+    // actually runs instead of silently skipping and reporting categories as
+    // valid regardless of whether they exist in ASC.
+    const report = await runMetadataPlan({ root: cwd, appFacts: facts, ascExecutor: defaultAscCommandExecutor });
 
     console.log("Zapp metadata plan (dry-run)\n");
 
@@ -87,7 +91,7 @@ export async function runMetadataPlanCommand(cwd: string): Promise<number> {
 export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Promise<number> {
   try {
     const facts = await readAppFacts(cwd);
-    const plan = await runMetadataPlan({ root: cwd, appFacts: facts });
+    const plan = await runMetadataPlan({ root: cwd, appFacts: facts, ascExecutor: defaultAscCommandExecutor });
 
     const hasIos = !!facts?.platforms.ios?.bundleIdentifier?.value;
     const hasAndroid = !!facts?.platforms.android?.packageName?.value;
@@ -107,7 +111,8 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
     let result;
     if (hasIos && facts?.platforms.ios?.bundleIdentifier?.value) {
       const bundleId = facts.platforms.ios.bundleIdentifier.value;
-      const ascExecutor = (await import("../../integrations/asc/toolCheck.js")).defaultAscCommandExecutor;
+      const bundleIdStatus = facts.platforms.ios.bundleIdentifier.status;
+      const ascExecutor = defaultAscCommandExecutor;
 
       const toolCheck = await checkAscToolAvailable();
       if (!toolCheck.available) {
@@ -121,9 +126,9 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
         return 1;
       }
 
-      const appResult = await findAscApp(bundleId, "VERIFIED");
+      const appResult = await findAscApp(bundleId, bundleIdStatus);
       if (!appResult.found || !appResult.appId) {
-        console.error(`No ASC app found for bundle identifier ${bundleId}`);
+        console.error(appResult.refusal ?? `No ASC app found for bundle identifier ${bundleId}`);
         return 1;
       }
 

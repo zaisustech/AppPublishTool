@@ -94,7 +94,9 @@ h1 {
 /* DEVICE: starts well below text, so it cannot overlap the title */
 .device-anchor {
   position: absolute;
-  top: 800px;
+  /* top + height must not exceed --canvas-h (2796px) — .poster clips overflow,
+     so anything past the canvas bottom is silently cut off, not just hidden. */
+  top: 788px;
   left: 50%;
   /* 6.9-inch iPhone screenshot geometry: 1290 × 2796 = 0.461373 */
   width: 950px;

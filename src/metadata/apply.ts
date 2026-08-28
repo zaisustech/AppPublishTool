@@ -26,7 +26,7 @@ import { type AppInfoFile, type VersionInfoFile, type MetadataPlanResult } from 
 
 export interface LocaleResolution {
   locale: string;
-  appInfo: { action: "REUSE" | "CREATE"; existingId?: string; detail: string };
+  appInfo: { action: "REUSE" | "CREATE" | "BLOCK"; existingId?: string; detail: string };
   versionInfo: { action: "REUSE" | "CREATE" | "BLOCK"; existingId?: string; detail: string };
 }
 
@@ -67,8 +67,14 @@ async function discoverLocales(metadataDir: string): Promise<string[]> {
 function resolveAppInfoLocalization(
   locale: string,
   localAppInfo: AppInfoFile,
-  existingLocalizations: AppInfoLocalization[]
-): { action: "REUSE" | "CREATE"; existingId?: string; detail: string } {
+  existingLocalizations: AppInfoLocalization[],
+  listFailed: boolean
+): { action: "REUSE" | "CREATE" | "BLOCK"; existingId?: string; detail: string } {
+  if (listFailed) {
+    // We couldn't confirm whether a localization already exists — resolving
+    // to CREATE here risks a duplicate create against the live ASC API.
+    return { action: "BLOCK", detail: `Could not list existing App Info Localizations for ${locale} — skipping to avoid a duplicate create` };
+  }
   const existing = existingLocalizations.find((l) => l.locale === locale);
   if (existing) {
     return { action: "REUSE", existingId: existing.id, detail: `App Info Localization exists for ${locale}` };
@@ -79,10 +85,14 @@ function resolveAppInfoLocalization(
 function resolveVersionLocalization(
   locale: string,
   editableVersion: { id: string; versionString: string } | null,
-  existingLocalizations: VersionLocalization[]
+  existingLocalizations: VersionLocalization[],
+  listFailed: boolean
 ): { action: "REUSE" | "CREATE" | "BLOCK"; existingId?: string; detail: string } {
   if (!editableVersion) {
     return { action: "BLOCK", detail: "No editable version — Version Localization blocked" };
+  }
+  if (listFailed) {
+    return { action: "BLOCK", detail: `Could not list existing Version Localizations for ${locale} — skipping to avoid a duplicate create` };
   }
   const existing = existingLocalizations.find((l) => l.locale === locale);
   if (existing) {
@@ -113,26 +123,34 @@ export async function runMetadataApply(options: MetadataApplyOptions): Promise<M
   const locales = await discoverLocales(metadataDir);
 
   let existingAppInfoLocalizations: AppInfoLocalization[] = [];
+  let appInfoListFailed = false;
   if (ascExecutor) {
     try {
       existingAppInfoLocalizations = await listAppInfoLocalizations(appInfoId, ascExecutor);
     } catch {
-      existingAppInfoLocalizations = [];
+      // A failed list is NOT the same as "no existing localizations" — treating
+      // it that way would make every locale resolve to CREATE and risk a
+      // duplicate create against the live ASC API. Track the failure instead
+      // so resolution can BLOCK rather than guess.
+      appInfoListFailed = true;
     }
   }
 
-  const findVersionResult = await findEditableVersion(appId, ascExecutor);
   let editableVersion: { id: string; versionString: string } | null = null;
-  if (findVersionResult.found && findVersionResult.versionId) {
-    editableVersion = { id: findVersionResult.versionId, versionString: findVersionResult.versionString ?? findVersionResult.versionId };
+  if (ascExecutor) {
+    const findVersionResult = await findEditableVersion(appId, ascExecutor);
+    if (findVersionResult.found && findVersionResult.versionId) {
+      editableVersion = { id: findVersionResult.versionId, versionString: findVersionResult.versionString ?? findVersionResult.versionId };
+    }
   }
 
   let existingVersionLocalizations: VersionLocalization[] = [];
+  let versionListFailed = false;
   if (editableVersion && ascExecutor) {
     try {
       existingVersionLocalizations = await listVersionLocalizations(editableVersion.id, ascExecutor);
     } catch {
-      existingVersionLocalizations = [];
+      versionListFailed = true;
     }
   }
 
@@ -141,8 +159,8 @@ export async function runMetadataApply(options: MetadataApplyOptions): Promise<M
     const localeDir = path.join(metadataDir, locale);
     const localAppInfo = await readJson<AppInfoFile>(path.join(localeDir, "app-info.json"));
 
-    const appInfoResolution = resolveAppInfoLocalization(locale, localAppInfo ?? {}, existingAppInfoLocalizations);
-    const versionInfoResolution = resolveVersionLocalization(locale, editableVersion, existingVersionLocalizations);
+    const appInfoResolution = resolveAppInfoLocalization(locale, localAppInfo ?? {}, existingAppInfoLocalizations, appInfoListFailed);
+    const versionInfoResolution = resolveVersionLocalization(locale, editableVersion, existingVersionLocalizations, versionListFailed);
 
     localeResolutions.push({
       locale,
@@ -230,26 +248,36 @@ export async function runMetadataApply(options: MetadataApplyOptions): Promise<M
         ? path.join(root, "store", "android", "metadata", androidPackageName)
         : null;
       if (metadataDir && androidPackageName) {
+        let statResult: Awaited<ReturnType<typeof fs.stat>> | null = null;
         try {
-          const stat = await fs.stat(metadataDir);
-          if (stat.isDirectory()) {
-            androidPush = await pushMetadataTree(androidPackageName, metadataDir, gpcExecutor);
-            executed.push({
-              locale: "android",
-              resource: "listings",
-              action: "PUSH",
-              success: androidPush.pushed,
-              detail: androidPush.detail ?? "push completed",
-            });
-          }
+          statResult = await fs.stat(metadataDir);
         } catch {
-          androidPush = { pushed: false, detail: "Android metadata directory not found" };
+          statResult = null;
+        }
+
+        if (statResult?.isDirectory()) {
+          androidPush = await pushMetadataTree(androidPackageName, metadataDir, gpcExecutor);
+          executed.push({
+            locale: "android",
+            resource: "listings",
+            action: "PUSH",
+            success: androidPush.pushed,
+            detail: androidPush.detail ?? "push completed",
+          });
+        } else {
+          // Either nothing exists at metadataDir, or something exists there
+          // that isn't a directory (e.g. a stray file) — either way, report
+          // it explicitly rather than silently skipping the push.
+          const detail = statResult
+            ? `Android metadata path exists but is not a directory: ${metadataDir}`
+            : "Android metadata directory not found";
+          androidPush = { pushed: false, detail };
           executed.push({
             locale: "android",
             resource: "listings",
             action: "PUSH",
             success: false,
-            detail: "Android metadata directory not found",
+            detail,
           });
         }
       }

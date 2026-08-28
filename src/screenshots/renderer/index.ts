@@ -71,12 +71,15 @@ function toScreenshotData(screen: ScreenEntry, screenshotUrls: string[]): Record
  * the poster element at that template's declared canvas size.
  */
 export async function renderManifest(options: RenderOptions): Promise<RenderOutcome> {
+  // Create the output directory before launching the browser — if this
+  // throws (permission denied, invalid path, disk full), there's no browser
+  // process yet to leak.
+  await fs.mkdir(options.outputDir, { recursive: true });
+
   const launch = options.launchBrowser ?? (() => chromium.launch());
   const browser = await launch();
   const rendered: RenderTelemetry[] = [];
   const errors: RenderOutcome["errors"] = [];
-
-  await fs.mkdir(options.outputDir, { recursive: true });
 
   try {
     for (let i = 0; i < options.manifest.screens.length; i++) {
