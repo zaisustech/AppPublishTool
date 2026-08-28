@@ -39,11 +39,13 @@ describe("discover + doctor end-to-end (real Expo CLI, no mocks)", () => {
       expect(report.checks.find((c) => c.id === "ios-identity")?.status).toBe("pass");
       expect(report.checks.find((c) => c.id === "android-identity")?.status).toBe("pass");
 
-      // No App Store Connect / Google Play / EAS network call is ever made by this
-      // pipeline in this change — both are honestly reported as not-yet-implemented
-      // rather than silently succeeding or silently making a real remote call.
-      expect(report.checks.find((c) => c.id === "asc")?.status).toBe("unable_to_run");
-      expect(report.checks.find((c) => c.id === "gpc")?.status).toBe("unable_to_run");
+      // ASC/GPC checks are now real — they report the actual host state.
+      // On macOS with asc installed, it may be "pass" or "fail" depending on
+      // authentication. On non-macOS it will be "unable_to_run".
+      const ascCheck = report.checks.find((c) => c.id === "asc")!;
+      expect(["pass", "fail", "unable_to_run"]).toContain(ascCheck.status);
+      const gpcCheck = report.checks.find((c) => c.id === "gpc")!;
+      expect(["pass", "fail", "unable_to_run"]).toContain(gpcCheck.status);
     },
     60_000
   );

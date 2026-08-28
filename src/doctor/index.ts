@@ -2,6 +2,10 @@ import { discover, DiscoverOptions } from "../discovery/index.js";
 import { AppFacts, Blocker } from "../state/appFacts.js";
 import { isToolAvailable, ToolCheckExecutor } from "./toolCheck.js";
 import { inspectGitHistory, GitLogExecutor } from "../discovery/inspectors/gitHistory.js";
+import { checkAscToolAvailable, checkAscAuth } from "../integrations/asc/index.js";
+import { checkGpcToolAvailable, checkGpcAuth } from "../integrations/gpc/index.js";
+import { checkEasAuth } from "../integrations/eas/index.js";
+import { getAndroidServiceAccountPath } from "../credentials/store.js";
 
 export type CheckStatus = "pass" | "fail" | "unable_to_run";
 
@@ -118,34 +122,106 @@ async function checkEas(root: string, toolExecutor?: ToolCheckExecutor): Promise
   };
 }
 
-// ASC/GPC clients and a credential store are out of scope for this change (see
-// design.md non-goals): Zapp must never report an unsupported operation
-// as having succeeded, so these are reported as not-yet-implemented rather than
-// silently passing or being omitted.
-function checkAsc(): CheckResult {
+async function checkAsc(toolExecutor?: ToolCheckExecutor): Promise<CheckResult> {
+  // Non-macOS: ASC cannot run at all
+  if (process.platform !== "darwin") {
+    return {
+      id: "asc",
+      label: "App Store Connect",
+      status: "unable_to_run",
+      detail: "asc requires macOS (Swift, macOS 13+)",
+    };
+  }
+
+  const toolResult = await checkAscToolAvailable(
+    toolExecutor
+      ? (cmd, args, opts) => toolExecutor(cmd, args, opts.cwd ?? process.cwd())
+      : undefined
+  );
+
+  if (!toolResult.available) {
+    return {
+      id: "asc",
+      label: "App Store Connect",
+      status: "unable_to_run",
+      detail: toolResult.reason ?? "asc CLI not available",
+    };
+  }
+
+  const authResult = await checkAscAuth(
+    toolExecutor
+      ? (cmd, args, opts) => toolExecutor(cmd, args, opts.cwd ?? process.cwd())
+      : undefined
+  );
+
   return {
     id: "asc",
     label: "App Store Connect",
-    status: "unable_to_run",
-    detail: "ASC integration not implemented yet (see PRD FR-4)",
+    status: authResult.authenticated ? "pass" : "fail",
+    detail: authResult.detail,
   };
 }
 
-function checkGpc(): CheckResult {
+async function checkGpc(facts: AppFacts, toolExecutor?: ToolCheckExecutor): Promise<CheckResult> {
+  const toolResult = await checkGpcToolAvailable(
+    toolExecutor
+      ? (cmd, args, opts) => toolExecutor(cmd, args, opts.cwd ?? process.cwd())
+      : undefined
+  );
+
+  if (!toolResult.available) {
+    return {
+      id: "gpc",
+      label: "Google Play",
+      status: "unable_to_run",
+      detail: toolResult.reason ?? "gpc CLI not available",
+    };
+  }
+
+  // Pass the verified package name (if any) so the auth check can validate
+  // against gpc's real `apps details` lookup instead of a local-only guess,
+  // and the service-account path stored by `zapp auth android`.
+  const packageName = facts.platforms.android?.packageName;
+  const verifiedPackageName = packageName?.status === "VERIFIED" ? packageName.value ?? undefined : undefined;
+  const serviceAccountPath = await getAndroidServiceAccountPath();
+
+  const authResult = await checkGpcAuth(
+    toolExecutor
+      ? (cmd, args, opts) => toolExecutor(cmd, args, opts.cwd ?? process.cwd())
+      : undefined,
+    serviceAccountPath ?? undefined,
+    verifiedPackageName
+  );
+
   return {
     id: "gpc",
     label: "Google Play",
-    status: "unable_to_run",
-    detail: "GPC integration not implemented yet (see PRD FR-5)",
+    status: authResult.authenticated ? "pass" : "fail",
+    detail: authResult.detail,
   };
 }
 
-function checkAuth(): CheckResult {
+async function checkAuth(toolExecutor?: ToolCheckExecutor): Promise<CheckResult> {
+  const easResult = await checkEasAuth(
+    toolExecutor
+      ? (cmd, args, opts) => toolExecutor(cmd, args, opts.cwd ?? process.cwd())
+      : undefined
+  );
+
+  if (!easResult.cliAvailable) {
+    return {
+      id: "authentication",
+      label: "Authentication",
+      status: "unable_to_run",
+      detail: easResult.detail,
+    };
+  }
+
   return {
     id: "authentication",
     label: "Authentication",
-    status: "unable_to_run",
-    detail: "credential storage not implemented yet",
+    status: easResult.authenticated ? "pass" : "fail",
+    detail: easResult.detail,
   };
 }
 
@@ -158,10 +234,10 @@ export async function runDoctor(options: DoctorOptions): Promise<DoctorReport> {
     await checkExpo(root, expoConfigResolved, expoConfigError, options.toolCheckExecutor),
     checkNode(),
     await checkGit(root, options.toolCheckExecutor, options.gitLogExecutor),
-    checkAsc(),
-    checkGpc(),
+    await checkAsc(options.toolCheckExecutor),
+    await checkGpc(facts, options.toolCheckExecutor),
     await checkEas(root, options.toolCheckExecutor),
-    checkAuth(),
+    await checkAuth(options.toolCheckExecutor),
     checkIdentity("ios", facts),
     checkIdentity("android", facts),
     checkWorkflow(factsPath),

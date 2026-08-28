@@ -2,9 +2,12 @@ import { Command } from "commander";
 import { runInitCommand } from "./commands/init.js";
 import { runDiscoverCommand } from "./commands/discover.js";
 import { runDoctorCommand } from "./commands/doctor.js";
+import { runPlanCommand } from "./commands/plan.js";
+import { runApplyCommand } from "./commands/apply.js";
+import { runAuthIosCommand, runAuthAndroidCommand } from "./commands/auth.js";
 import {
   runCaptureCommand,
-  runPlanCommand,
+  runPlanCommand as runScreenshotsPlanCommand,
   runRenderCommand,
   runValidateCommand,
 } from "./commands/screenshots.js";
@@ -49,6 +52,43 @@ export function buildCli(): Command {
       process.exitCode = exitCode;
     });
 
+  program
+    .command("plan")
+    .description("Dry-run: evaluate what a publish would do for each platform (read-only)")
+    .action(async () => {
+      const exitCode = await runPlanCommand(process.cwd());
+      process.exitCode = exitCode;
+    });
+
+  program
+    .command("apply")
+    .description("Execute CREATE decisions from plan (requires --confirm to actually mutate)")
+    .option("--confirm", "Actually execute mutations (without this flag, behaves as dry-run)")
+    .action(async (opts: { confirm?: boolean }) => {
+      const exitCode = await runApplyCommand(process.cwd(), opts.confirm ?? false);
+      process.exitCode = exitCode;
+    });
+
+  const auth = program.command("auth").description("Configure credentials for App Store Connect and Google Play");
+
+  auth
+    .command("ios")
+    .description("Configure ASC authentication (delegates to asc auth login)")
+    .allowUnknownOption()
+    .action(async (_opts, cmd) => {
+      const exitCode = await runAuthIosCommand(process.cwd(), cmd.args);
+      process.exitCode = exitCode;
+    });
+
+  auth
+    .command("android")
+    .description("Configure Google Play authentication via service-account key")
+    .requiredOption("--service-account <path>", "path to Google service-account JSON key file")
+    .action(async (opts: { serviceAccount: string }) => {
+      const exitCode = await runAuthAndroidCommand(process.cwd(), opts.serviceAccount);
+      process.exitCode = exitCode;
+    });
+
   const screenshots = program.command("screenshots").description("Capture, plan, render, and validate store screenshots");
 
   screenshots
@@ -66,7 +106,7 @@ export function buildCli(): Command {
     .description("Re-validate the manifest in place against captured screenshots and app facts, dropping any screen that fails")
     .option(...RAW_DIR_OPTION)
     .action(async (opts: { rawDir?: string }) => {
-      process.exitCode = await runPlanCommand(process.cwd(), opts.rawDir);
+      process.exitCode = await runScreenshotsPlanCommand(process.cwd(), opts.rawDir);
     });
 
   screenshots

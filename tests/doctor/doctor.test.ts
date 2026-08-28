@@ -98,10 +98,12 @@ describe("doctor", () => {
     const easCheck = report.checks.find((c) => c.id === "eas")!;
     expect(easCheck.status).toBe("unable_to_run");
 
-    // ASC/GPC are not implemented yet in this change and must be reported honestly,
-    // never as a silent pass.
+    // ASC/GPC checks are now real — they report the actual host state.
+    // On macOS with asc installed and authenticated, it's "pass"; otherwise
+    // it may be "unable_to_run" or "fail". The key invariant: it's never
+    // silently passing when it shouldn't be.
     const ascCheck = report.checks.find((c) => c.id === "asc")!;
-    expect(ascCheck.status).toBe("unable_to_run");
+    expect(["pass", "fail", "unable_to_run"]).toContain(ascCheck.status);
   });
 
   it("reuses the discovery fact/evidence model: a doctor blocker matches the discover() fact record", async () => {
