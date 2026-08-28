@@ -76,6 +76,36 @@ function summarizeIssues(issues: AscMetadataIssue[]): string {
     .join("; ");
 }
 
+function summarizePushFailure(stdout: string): string | undefined {
+  const parsed = JSON.parse(stdout) as
+    | AscMetadataIssue[]
+    | { issues?: AscMetadataIssue[]; actions?: Array<{ status?: string; error?: unknown }> };
+
+  const issues = Array.isArray(parsed)
+    ? parsed
+    : parsed && typeof parsed === "object" && Array.isArray(parsed.issues)
+      ? parsed.issues
+      : [];
+  if (issues.length > 0) {
+    return `Failed to push iOS metadata — validation issues: ${summarizeIssues(issues)}`;
+  }
+
+  const actions = !Array.isArray(parsed) && parsed && typeof parsed === "object" && Array.isArray(parsed.actions)
+    ? parsed.actions
+    : [];
+  const failures = actions
+    .filter((action) => action.status === "failed" && action.error !== undefined)
+    .map((action) => {
+      if (typeof action.error === "string") return action.error;
+      return JSON.stringify(action.error);
+    });
+  if (failures.length > 0) {
+    return `Failed to push iOS metadata — ${failures.join("; ")}`;
+  }
+
+  return undefined;
+}
+
 export async function validateMetadataTree(
   dir: string,
   executor: AscCommandExecutor = defaultAscCommandExecutor
@@ -135,14 +165,9 @@ export async function pushMetadataTree(
     const capturedStdout = (err as { stdout?: string }).stdout;
     if (capturedStdout) {
       try {
-        const parsed = JSON.parse(capturedStdout);
-        const issues = Array.isArray(parsed)
-          ? parsed as AscMetadataIssue[]
-          : parsed && typeof parsed === "object" && Array.isArray((parsed as { issues?: unknown }).issues)
-            ? (parsed as { issues: AscMetadataIssue[] }).issues
-            : [];
-        if (issues.length > 0) {
-          return { pushed: false, detail: `Failed to push iOS metadata — validation issues: ${summarizeIssues(issues)}` };
+        const detail = summarizePushFailure(capturedStdout);
+        if (detail) {
+          return { pushed: false, detail };
         }
       } catch {
         // Fall through to the generic error below.

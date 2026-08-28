@@ -54,6 +54,25 @@ describe("ASC metadata push", () => {
       "--allow-deletes",
     ], {});
   });
+
+  it("surfaces failed action errors from asc metadata push output", async () => {
+    const executor = vi.fn().mockRejectedValue({
+      message: "Command failed",
+      stdout: JSON.stringify({
+        actions: [
+          {
+            status: "failed",
+            error: "Attribute 'whatsNew' cannot be edited at this time",
+          },
+        ],
+      }),
+    });
+    const result = await pushMetadataTree("app-1", "1.2.3", "/tmp/metadata", true, executor);
+    expect(result).toEqual({
+      pushed: false,
+      detail: "Failed to push iOS metadata — Attribute 'whatsNew' cannot be edited at this time",
+    });
+  });
 });
 
 describe("ASC metadata categories", () => {
