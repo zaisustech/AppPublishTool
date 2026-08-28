@@ -2,7 +2,7 @@
 
 Deterministically turns a screenshot manifest into final store-ready PNGs using reusable HTML/CSS templates and device bezels, so the same manifest always produces the same pixels.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Render pipeline follows manifest -> template -> inject -> bezel -> PNG
 The system SHALL provide a `screenshots render` command that, for each manifest entry: selects the named HTML/CSS template, injects the real screenshot image and generated copy into it, applies the device bezel defined by that template, renders the result via Playwright/Chromium, and produces a PNG file.

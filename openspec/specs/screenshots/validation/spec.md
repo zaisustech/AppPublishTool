@@ -2,7 +2,7 @@
 
 Confirms rendered screenshots are actually store-submittable before they reach a publishing workflow, catching problems deterministically rather than relying on visual spot-checks.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Validation checks the required properties of rendered output
 The system SHALL provide a `screenshots validate` command that checks, for the rendered screenshot set: file existence, PNG format, required dimensions, expected image count, absence of rendering errors, absence of text overflow, and conformance to the target platform/device's screenshot requirements.

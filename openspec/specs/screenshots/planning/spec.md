@@ -2,7 +2,7 @@
 
 Defines the AI-authored screenshot manifest that turns raw captured screens plus verified app facts into a store-compliant, renderable plan — without ever inventing UI or unsupported claims.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Plan command produces a structured manifest
 The system SHALL provide a `screenshots plan` command that produces a manifest of the shape `{ template, screens: [{ source, feature, headline, subheadline }] }`, where `template` names a template-pack entry and each `screens` item references a real captured screenshot via `source`.

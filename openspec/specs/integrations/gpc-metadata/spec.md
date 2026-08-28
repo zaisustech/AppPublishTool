@@ -2,7 +2,7 @@
 
 Provides the adapter-level operations for validating and applying an Android app's Play Console listing content, delegating to `gpc`'s own purpose-built offline-tree validate/push workflow rather than reimplementing local validation or a create-vs-update model Zapp doesn't need for this tool.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Metadata tree validation is read-only and entirely offline
 The system SHALL validate a local Android metadata tree against Play's real content limits using `gpc metadata validate`, which makes zero calls to the Google Play Developer API — the operation MUST NOT require network access or Play Console credentials to run.

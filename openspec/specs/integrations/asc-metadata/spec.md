@@ -2,7 +2,7 @@
 
 Provides the adapter-level operations for reading and writing App Store Connect's per-locale and app-level store-listing metadata — App Info Localizations, Version Localizations, categories, and age rating — the pieces of a store listing shoppers actually see.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: App Info Localization lookup is read-only and keyed by app-info ID
 The system SHALL list the existing App Info Localization records (name, subtitle, privacy policy URL per locale) for a given app-info ID using only a read operation.

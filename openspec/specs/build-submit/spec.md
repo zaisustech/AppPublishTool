@@ -1,4 +1,8 @@
-## MODIFIED Requirements
+## Purpose
+
+Gives Zapp `zapp build`, `zapp submit`, and `zapp status` — the CLI commands that trigger and track a real iOS or Android build/submission, following the same dry-run/`--confirm` mutation-safety convention as `zapp apply`, adapted for operations that run asynchronously in the cloud rather than completing instantly.
+
+## Requirements
 
 ### Requirement: Build and submit are dry runs without --confirm
 The system SHALL treat `zapp build` and `zapp submit` run without `--confirm` as dry runs: each reports what would happen (platform, profile, current EAS auth status) without calling any mutating EAS operation. This applies identically regardless of which `--platform` value (`ios`, the default, or `android`) is in effect.

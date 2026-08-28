@@ -2,7 +2,7 @@
 
 Provides read-only Google Play connectivity — tool availability, authentication status, and app-record lookup by package name — while making the Google Play Developer API's no-list/no-create constraint explicit rather than leaving it to be rediscovered later.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: GPC tool availability is detected
 The system SHALL detect whether the `gpc` CLI is installed and runnable, and SHALL report `unable_to_run` (never `fail`) when it is not, distinguishing "not installed" from an authentication or lookup failure.

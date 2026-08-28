@@ -2,7 +2,7 @@
 
 Extends Zapp's existing EAS tool-availability check with a read-only authentication status check, so `doctor` and `zapp plan` can distinguish "EAS CLI not installed" from "EAS CLI installed but not logged in."
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: EAS authentication status is checked read-only
 The system SHALL determine whether the `eas` CLI has an active authenticated session, without creating, modifying, or deleting any EAS credential, project, or build.

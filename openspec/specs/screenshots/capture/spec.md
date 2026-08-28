@@ -2,7 +2,7 @@
 
 Collects the raw, real app screenshots that every later planning/rendering step is required to use, so store screenshots are never based on invented UI.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Capture supports multiple raw-screenshot sources
 The system SHALL provide a `screenshots capture` command that can source raw app screenshots from the iOS Simulator, the Android Emulator, an automated navigation/test script, or screenshots the developer has already provided.

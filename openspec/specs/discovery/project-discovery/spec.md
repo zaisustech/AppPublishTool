@@ -2,7 +2,7 @@
 
 Resolves verifiable, evidence-backed facts about an existing Expo/React Native project — identity, platform enablement, and understanding — so no later Zapp workflow ever has to guess.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Discover command inspects all canonical project sources
 The system SHALL provide a `discover` command that inspects, at minimum: `package.json`, `app.json`, `app.config.*`, the resolved Expo configuration, `eas.json`, iOS and Android native folders when present, application source code, lock files, PRD/README files when present, and Git history.

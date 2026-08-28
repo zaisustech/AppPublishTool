@@ -6,10 +6,12 @@ compatibility: Requires the `zapp` CLI on PATH (or runnable via `bun bin/zapp.ts
 
 Turns real captured app screenshots into finished, store-ready screenshot images with AI-authored copy — using the `zapp` CLI as the deterministic executor. You (Claude) write the copy by looking at the actual screenshots and cross-checking against verified app facts; `zapp` validates and renders. You never invent UI or claim a feature that isn't evidenced.
 
+This skill covers screenshot headline/subheadline/badge copy specifically. For store listing title/subtitle/description/keywords/release-notes text, use `skills/store-content` instead — it defers back here for screenshot copy rather than duplicating these rules.
+
 ## Hard rules (do not violate these)
 
 1. **Never invent app UI.** Only use screenshots that actually exist as real captured files under the raw screenshots directory (`zapp config show` reports its resolved path — default `screenshots-raw/` at the project root). Never describe or imply a screen you haven't looked at.
-2. **Never claim a feature with no evidence.** Every screen's `feature` field must be a capability id that appears in `.publisher/app-facts.json`'s `capabilities` array with `installed`, `imported`, `configured`, or `used` set to `true`. `zapp screenshots plan` enforces this and will reject anything that doesn't — treat a rejection as a signal to fix the copy/feature mapping, not a bug to work around.
+2. **Never claim a feature with no evidence.** Every screen's `feature` field must be a capability id that appears in `.publisher/app-facts.json`'s `capabilities` array with `installed`, `imported`, `configured`, or `used` set to `true`. `zapp screenshots plan` enforces this and will reject anything that doesn't — treat a rejection as a signal to fix the copy/feature mapping, not a bug to work around. If the evidence you need isn't in the facts file yet, use `skills/app-analysis` to look for it rather than writing the copy anyway.
 3. **Ground copy in what the screenshot actually shows**, not just the feature name. Look at the image before writing headline/subheadline for it.
 4. **Keep copy store-compliant**: short, no unsupported superlatives, no legal/medical/financial claims you can't back up from evidence.
 

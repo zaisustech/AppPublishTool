@@ -2,7 +2,7 @@
 
 Defines the resource lifecycle model every store-mutating workflow (iOS, Android, and future platforms) must use before creating or changing anything remotely, so Zapp never creates a duplicate resource or mutates state blindly.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Every mutating resource follows CHECK -> REUSE | CREATE | UPDATE | BLOCK
 The system SHALL model every store resource that a workflow might create or modify using the lifecycle: resolve configured identity, validate it, query the remote store, then either reuse an existing matching resource, create the exact configured resource if none exists, update it if a change is needed and permitted, or block if validation/identity fails.

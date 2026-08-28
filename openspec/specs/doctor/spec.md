@@ -2,7 +2,7 @@
 
 Gives users and agents a single, honest environment/readiness diagnostic before any publishing workflow runs, so failures are caught early and scores never mask a hard blocker.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Doctor checks the full environment/readiness surface
 The system SHALL provide a `doctor` command that checks: project structure, Expo tooling, Node.js, Git, ASC availability/auth, GPC availability/auth, EAS availability/auth, general authentication state, iOS identity, Android identity, workflow state, and store readiness.

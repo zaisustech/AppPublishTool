@@ -2,7 +2,7 @@
 
 Gives Zapp its first command that actually performs a mutation, executing `store-resource-planning`'s `CREATE` decisions only when explicitly confirmed, per the PRD's `discover → plan → explicit apply` safety rule.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Apply re-evaluates the same CHECK model as plan
 The system SHALL provide a `zapp apply` command that evaluates the exact same per-platform `CHECK → REUSE | CREATE | UPDATE | BLOCK` decisions `zapp plan` reports, by reusing that evaluation rather than re-implementing it, so the two commands can never disagree about what state a resource is in.

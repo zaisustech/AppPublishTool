@@ -2,7 +2,7 @@
 
 Gives Zapp a single place to configure the credentials `asc`, `gpc`, and `eas` need, so a user sets up auth once through Zapp instead of learning three separate credential flows, while meeting the PRD's secret-handling rules.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Zapp stores platform credentials without committing or printing them
 The system SHALL provide `zapp auth ios` and `zapp auth android` commands that capture the credential material each specialist CLI needs (an ASC API key for iOS, a Google service-account key for Android) and persist it outside the project's Git-tracked files.

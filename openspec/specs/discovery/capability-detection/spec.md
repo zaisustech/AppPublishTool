@@ -2,7 +2,7 @@
 
 Deterministically detects which app capabilities (push, IAP, auth providers, sensors, analytics, etc.) a project actually has evidence for, distinguishing mere dependency presence from real usage, so store questionnaires and metadata are never based on assumption.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Scanner detects evidence for the required capability set
 The system SHALL detect evidence for, at minimum: push notifications, in-app purchases, RevenueCat, React Native IAP, Apple authentication, Google authentication, location, camera, microphone, image picker, media library, analytics, crash reporting, advertising, account/login, and backend/network usage.

@@ -1,4 +1,8 @@
-## MODIFIED Requirements
+## Purpose
+
+Provides the adapter-level operations for triggering and checking on real EAS builds and submissions, for either iOS or Android — a fundamentally different shape from the rest of Zapp's integrations, since a build is a long-running cloud job rather than an instant resource lookup or creation.
+
+## Requirements
 
 ### Requirement: Build status lookup is read-only and keyed by build ID
 The system SHALL look up the current status of a previously started EAS build by its build ID, using only a read operation, and SHALL NOT start a new build as part of this lookup. Build-status lookup is platform-agnostic — EAS resolves a build's platform from its ID, so this operation takes no platform parameter and behaves identically for an iOS or Android build ID.
