@@ -1,5 +1,6 @@
 import { AscCommandExecutor, defaultAscCommandExecutor } from "./toolCheck.js";
 import { FactStatus } from "../../shared/types.js";
+import { unwrapAscList } from "./response.js";
 
 export interface AscBundleIdResult {
   found: boolean;
@@ -34,10 +35,10 @@ export async function checkBundleId(
       ["bundle-ids", "list", "--identifier", identifier, "--platform", "ios", "--output", "json"],
       {}
     );
-    const bundleIds = JSON.parse(stdout) as Array<{
+    const bundleIds = unwrapAscList<{
       identifier?: string;
       name?: string;
-    }>;
+    }>(JSON.parse(stdout));
 
     const match = bundleIds.find((bid) => bid.identifier === identifier);
 

@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://zapp/schemas/app-info.schema.json",
+  "title": "App Info",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "name": { "type": "string" },
+    "subtitle": { "type": "string" },
+    "privacyPolicyUrl": { "type": "string" }
+  }
+}

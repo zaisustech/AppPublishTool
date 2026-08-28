@@ -1,9 +1,26 @@
 import { Command } from "commander";
+import { Platform } from "../integrations/eas/build.js";
+
+/**
+ * Validates --platform, rejecting anything but exactly "ios"/"android" —
+ * silently defaulting an unrecognized value (e.g. a typo like "Android" or
+ * "andriod") to "ios" would make a build/submit/status command run against
+ * the wrong platform without any indication something was misspelled.
+ */
+export function parsePlatform(value: string | undefined): Platform | null {
+  if (value === undefined || value === "ios" || value === "android") {
+    return (value as Platform | undefined) ?? "ios";
+  }
+  return null;
+}
 import { runInitCommand } from "./commands/init.js";
 import { runDiscoverCommand } from "./commands/discover.js";
 import { runDoctorCommand } from "./commands/doctor.js";
 import { runPlanCommand } from "./commands/plan.js";
 import { runApplyCommand } from "./commands/apply.js";
+import { runBuildCommand } from "./commands/build.js";
+import { runSubmitCommand } from "./commands/submit.js";
+import { runStatusCommand } from "./commands/status.js";
 import { runAuthIosCommand, runAuthAndroidCommand } from "./commands/auth.js";
 import {
   runCaptureCommand,
@@ -16,6 +33,7 @@ import {
   runConfigSetScreenshotsOutputDirCommand,
   runConfigSetScreenshotsRawDirCommand,
 } from "./commands/config.js";
+import { runMetadataPlanCommand, runMetadataApplyCommand } from "./commands/metadata.js";
 
 const RAW_DIR_OPTION = [
   "--raw-dir <dir>",
@@ -66,6 +84,58 @@ export function buildCli(): Command {
     .option("--confirm", "Actually execute mutations (without this flag, behaves as dry-run)")
     .action(async (opts: { confirm?: boolean }) => {
       const exitCode = await runApplyCommand(process.cwd(), opts.confirm ?? false);
+      process.exitCode = exitCode;
+    });
+
+  program
+    .command("build")
+    .description("Start an EAS build (dry-run without --confirm)")
+    .option("--platform <ios|android>", "Target platform", "ios")
+    .option("--profile <name>", "Build profile from eas.json", "production")
+    .option("--confirm", "Actually start the build (without this flag, behaves as dry-run)")
+    .action(async (opts: { platform?: string; profile?: string; confirm?: boolean }) => {
+      const platform = parsePlatform(opts.platform);
+      if (platform === null) {
+        console.error(`Invalid --platform "${opts.platform}" — must be "ios" or "android"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runBuildCommand(process.cwd(), opts.profile ?? "production", platform, opts.confirm ?? false);
+      process.exitCode = exitCode;
+    });
+
+  program
+    .command("submit")
+    .description("Submit a completed build to App Store / Play Store (dry-run without --confirm)")
+    .option("--platform <ios|android>", "Target platform", "ios")
+    .option("--build-id <id>", "Build ID to submit (defaults to last recorded build)")
+    .option("--profile <name>", "Submit profile from eas.json", "production")
+    .option("--confirm", "Actually start the submission (without this flag, behaves as dry-run)")
+    .action(async (opts: { platform?: string; buildId?: string; profile?: string; confirm?: boolean }) => {
+      const platform = parsePlatform(opts.platform);
+      if (platform === null) {
+        console.error(`Invalid --platform "${opts.platform}" — must be "ios" or "android"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runSubmitCommand(process.cwd(), opts.buildId, opts.profile ?? "production", platform, opts.confirm ?? false);
+      process.exitCode = exitCode;
+    });
+
+  program
+    .command("status")
+    .description("Check status of a build or submission (read-only)")
+    .option("--platform <ios|android>", "Target platform", "ios")
+    .option("--build-id <id>", "Build ID to check (defaults to last recorded build)")
+    .option("--submission-id <id>", "Submission ID to check (defaults to last recorded submission)")
+    .action(async (opts: { platform?: string; buildId?: string; submissionId?: string }) => {
+      const platform = parsePlatform(opts.platform);
+      if (platform === null) {
+        console.error(`Invalid --platform "${opts.platform}" — must be "ios" or "android"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runStatusCommand(process.cwd(), opts.buildId, opts.submissionId, platform);
       process.exitCode = exitCode;
     });
 
@@ -149,6 +219,23 @@ export function buildCli(): Command {
     .description("Persist where raw screenshots are read from/captured into (relative to the project root)")
     .action(async (dir: string) => {
       process.exitCode = await runConfigSetScreenshotsRawDirCommand(process.cwd(), dir);
+    });
+
+  const metadata = program.command("metadata").description("Manage iOS App Store metadata across locales");
+
+  metadata
+    .command("plan")
+    .description("Dry-run: validate local metadata files and categories against ASC (read-only)")
+    .action(async () => {
+      process.exitCode = await runMetadataPlanCommand(process.cwd());
+    });
+
+  metadata
+    .command("apply")
+    .description("Apply metadata changes to ASC (dry-run without --confirm)")
+    .option("--confirm", "Actually execute mutations (without this flag, behaves as dry-run)")
+    .action(async (opts: { confirm?: boolean }) => {
+      process.exitCode = await runMetadataApplyCommand(process.cwd(), opts.confirm ?? false);
     });
 
   return program;

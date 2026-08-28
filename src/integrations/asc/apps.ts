@@ -1,8 +1,10 @@
 import { AscCommandExecutor, defaultAscCommandExecutor } from "./toolCheck.js";
 import { FactStatus } from "../../shared/types.js";
+import { unwrapAscList } from "./response.js";
 
 export interface AscFindAppResult {
   found: boolean;
+  appId?: string;
   bundleIdentifier?: string;
   appName?: string;
   detail?: string;
@@ -30,11 +32,12 @@ export async function findAscApp(
 
   try {
     const { stdout } = await executor("asc", ["apps", "list", "--output", "json"], {});
-    const apps = JSON.parse(stdout) as Array<{
+    const apps = unwrapAscList<{
+      id?: string;
       bundleId?: string;
       name?: string;
       bundleIdentifier?: string;
-    }>;
+    }>(JSON.parse(stdout));
 
     const match = apps.find(
       (app) =>
@@ -45,9 +48,10 @@ export async function findAscApp(
     if (match) {
       return {
         found: true,
+        appId: match.id,
         bundleIdentifier,
         appName: match.name,
-        detail: `Found existing app: ${match.name ?? bundleIdentifier}`,
+        detail: `Found existing app: ${match.name ?? bundleIdentifier}${match.id ? ` (ID: ${match.id})` : ""}`,
       };
     }
 

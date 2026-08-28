@@ -8,8 +8,16 @@ export type GpcCommandExecutor = (
 
 export const defaultGpcCommandExecutor: GpcCommandExecutor = (command, args, opts) =>
   new Promise((resolve, reject) => {
-    execFile(command, args, { cwd: opts.cwd, env: opts.env }, (error, stdout) => {
+    execFile(command, args, { cwd: opts.cwd, env: opts.env }, (error, stdout, stderr) => {
       if (error) {
+        // gpc exits non-zero for real failures, but also for commands whose
+        // whole point is signaling a non-empty result via exit code (e.g.
+        // `gpc metadata validate` exits 1 when it finds issues, after already
+        // printing them to stdout as valid JSON). Attach the captured
+        // stdout/stderr to the rejection so callers that need to distinguish
+        // "ran successfully and reported issues" from "genuinely failed to
+        // run" can inspect it instead of losing that output entirely.
+        Object.assign(error, { stdout, stderr });
         reject(error);
         return;
       }

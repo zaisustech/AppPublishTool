@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://zapp/schemas/categories.schema.json",
+  "title": "Categories",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "primaryCategory": { "type": "string" },
+    "primarySubcategoryOne": { "type": "string" },
+    "primarySubcategoryTwo": { "type": "string" },
+    "secondaryCategory": { "type": "string" },
+    "secondarySubcategoryOne": { "type": "string" },
+    "secondarySubcategoryTwo": { "type": "string" }
+  }
+}

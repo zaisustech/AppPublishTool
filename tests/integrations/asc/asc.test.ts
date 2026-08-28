@@ -106,6 +106,22 @@ describe("ASC findApp", () => {
     expect(result.found).toBe(false);
     expect(result.detail).toContain("Failed to query ASC");
   });
+
+  it("returns the real ASC app ID (needed by every downstream ASC call), not just bundle identifier/name", async () => {
+    const appsWithId = [{ id: "6746148194", bundleId: "com.example.app", name: "Example App" }];
+    const executor = vi.fn().mockResolvedValue({ stdout: JSON.stringify(appsWithId) });
+    const result = await findAscApp("com.example.app", "VERIFIED", executor);
+    expect(result.found).toBe(true);
+    expect(result.appId).toBe("6746148194");
+  });
+
+  it("unwraps the real { data: [...] } envelope asc-cli actually returns", async () => {
+    const appsWithId = [{ id: "6746148194", bundleId: "com.example.app", name: "Example App" }];
+    const executor = vi.fn().mockResolvedValue({ stdout: JSON.stringify({ data: appsWithId }) });
+    const result = await findAscApp("com.example.app", "VERIFIED", executor);
+    expect(result.found).toBe(true);
+    expect(result.appId).toBe("6746148194");
+  });
 });
 
 describe("ASC checkBundleId", () => {
@@ -128,6 +144,13 @@ describe("ASC checkBundleId", () => {
     const result = await checkBundleId("com.unknown.app", "VERIFIED", executor);
     expect(result.found).toBe(false);
     expect(result.detail).toContain("No bundle ID found");
+  });
+
+  it("unwraps the real { data: [...] } envelope asc-cli actually returns", async () => {
+    const executor = vi.fn().mockResolvedValue({ stdout: JSON.stringify({ data: bundleIds }) });
+    const result = await checkBundleId("com.example.app", "VERIFIED", executor);
+    expect(result.found).toBe(true);
+    expect(result.name).toBe("Example App");
   });
 
   it("refuses to run when fact status is not VERIFIED", async () => {
