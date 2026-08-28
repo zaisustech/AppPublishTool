@@ -3,19 +3,14 @@ export { checkAscAuth, type AscAuthResult } from "./auth.js";
 export { findAscApp, type AscFindAppResult } from "./apps.js";
 export { checkBundleId, createBundleId, type AscBundleIdResult } from "./bundleIds.js";
 export {
-  listAppInfoLocalizations,
-  createAppInfoLocalization,
-  updateAppInfoLocalization,
+  validateMetadataTree,
+  pushMetadataTree,
   findEditableVersion,
-  listVersionLocalizations,
-  createVersionLocalization,
-  updateVersionLocalization,
   listCategories,
   updateCategories,
   getAgeRating,
   updateAgeRating,
+  type AscMetadataIssue,
   type AscCategory,
-  type AppInfoLocalization,
-  type VersionLocalization,
   type FindEditableVersionResult,
 } from "./metadata.js";

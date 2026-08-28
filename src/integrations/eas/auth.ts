@@ -56,7 +56,12 @@ export async function checkEasAuth(
 
   try {
     const { stdout } = await executor("eas", ["whoami"], {});
-    const account = stdout.trim();
+    // Real `eas whoami` output is multiple lines (username, email, then an
+    // "Accounts:" listing of every account/org the user belongs to) —
+    // confirmed by running it directly. Only the first line is the actual
+    // username; using the whole trimmed stdout produced a messy multi-line
+    // "account" value.
+    const account = stdout.trim().split("\n")[0]?.trim();
     if (account) {
       return {
         authenticated: true,

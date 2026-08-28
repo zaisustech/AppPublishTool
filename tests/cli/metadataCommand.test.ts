@@ -3,25 +3,22 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 
-// runMetadataApplyCommand has no executor-injection point (it always uses the
-// real defaultAscCommandExecutor), so ASC itself is mocked at the module
-// level to test the CLI's own logic in isolation — specifically, that it
-// passes the real bundle-identifier fact status to findAscApp rather than a
-// hardcoded "VERIFIED" literal.
 const findAscAppMock = vi.fn();
+const runMetadataPlanMock = vi.fn();
+const runMetadataApplyMock = vi.fn();
+
 vi.mock("../../src/integrations/asc/index.js", () => ({
   findAscApp: (...args: unknown[]) => findAscAppMock(...args),
   checkAscAuth: vi.fn().mockResolvedValue({ authenticated: true }),
   checkAscToolAvailable: vi.fn().mockResolvedValue({ available: true }),
 }));
-// findAppInfo is used by the command under test, and findEditableVersion by
-// runMetadataApply further down the call chain — both live in this module,
-// so both need mocking to keep a "found: true" findAscApp result from
-// falling through to a real `asc` invocation.
-vi.mock("../../src/integrations/asc/metadata.js", () => ({
-  findAppInfo: vi.fn().mockResolvedValue({ found: true, appInfoId: "info-1" }),
-  findEditableVersion: vi.fn().mockResolvedValue({ found: false }),
-  listAppInfoLocalizations: vi.fn().mockResolvedValue([]),
+
+vi.mock("../../src/metadata/plan.js", () => ({
+  runMetadataPlan: (...args: unknown[]) => runMetadataPlanMock(...args),
+}));
+
+vi.mock("../../src/metadata/apply.js", () => ({
+  runMetadataApply: (...args: unknown[]) => runMetadataApplyMock(...args),
 }));
 
 const { runMetadataApplyCommand } = await import("../../src/cli/commands/metadata.js");
@@ -59,23 +56,65 @@ async function writeFacts(bundleIdStatus: string): Promise<string> {
 }
 
 describe("zapp metadata apply CLI command", () => {
-  it("passes the real bundle-identifier fact status to findAscApp, not a hardcoded VERIFIED", async () => {
+  it("passes the real bundle-identifier fact status to findAscApp", async () => {
     const root = await writeFacts("INFERRED");
     cleanupDirs.push(root);
-    findAscAppMock.mockResolvedValue({ found: false, refusal: "Bundle identifier status is INFERRED, must be VERIFIED before lookup" });
+
+    runMetadataPlanMock.mockResolvedValue({
+      versionString: "1.2.3",
+      locales: [],
+      categoriesValid: true,
+      categoryErrors: [],
+      categoriesFile: null,
+      ageRatingValid: true,
+      ageRatingErrors: [],
+      ageRatingFile: null,
+      android: null,
+      valid: true,
+    });
+    findAscAppMock.mockResolvedValue({
+      found: false,
+      refusal: "Bundle identifier status is INFERRED, must be VERIFIED before lookup",
+    });
 
     await runMetadataApplyCommand(root, false);
 
     expect(findAscAppMock).toHaveBeenCalledWith("com.example.app", "INFERRED");
   });
 
-  it("passes VERIFIED through unchanged when the fact really is verified", async () => {
+  it("runs metadata apply with appId only and no appInfoId lookup", async () => {
     const root = await writeFacts("VERIFIED");
     cleanupDirs.push(root);
-    findAscAppMock.mockResolvedValue({ found: true, appId: "app-1" });
+
+    runMetadataPlanMock.mockResolvedValue({
+      versionString: "1.2.3",
+      locales: [],
+      categoriesValid: true,
+      categoryErrors: [],
+      categoriesFile: null,
+      ageRatingValid: true,
+      ageRatingErrors: [],
+      ageRatingFile: null,
+      android: null,
+      valid: true,
+    });
+    findAscAppMock.mockResolvedValue({ found: true, appId: "6805747041" });
+    runMetadataApplyMock.mockResolvedValue({
+      metadataPush: { pushed: true, detail: "Would push iOS metadata tree for version 1.2.3" },
+      categoriesApplied: null,
+      ageRatingApplied: null,
+      androidValidation: null,
+      androidPush: null,
+      executed: [],
+    });
 
     await runMetadataApplyCommand(root, false);
 
-    expect(findAscAppMock).toHaveBeenCalledWith("com.example.app", "VERIFIED");
+    expect(runMetadataApplyMock).toHaveBeenCalledWith(expect.objectContaining({
+      root,
+      appId: "6805747041",
+      confirm: false,
+    }));
+    expect(runMetadataApplyMock.mock.calls[0]?.[0]).not.toHaveProperty("appInfoId");
   });
 });

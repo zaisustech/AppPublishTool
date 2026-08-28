@@ -2,7 +2,9 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import {
   listCategories,
+  validateMetadataTree as validateAscMetadataTree,
   type AscCommandExecutor,
+  type AscMetadataIssue,
 } from "../integrations/asc/metadata.js";
 import {
   validateMetadataTree as validateAndroidMetadataTree,
@@ -15,6 +17,8 @@ export interface AppInfoFile {
   name?: string;
   subtitle?: string;
   privacyPolicyUrl?: string;
+  privacyChoicesUrl?: string;
+  privacyPolicyText?: string;
 }
 
 export interface VersionInfoFile {
@@ -37,30 +41,34 @@ export interface CategoriesFile {
 
 export interface AgeRatingFile {
   advertising?: boolean;
+  ageAssurance?: boolean;
   gambling?: boolean;
-  healthOrWellness?: boolean;
+  healthOrWellnessTopics?: boolean;
   lootBox?: boolean;
   messagingAndChat?: boolean;
   parentalControls?: boolean;
-  ageAssurance?: boolean;
+  socialMedia?: boolean;
+  socialMediaAgeRestricted?: boolean;
   unrestrictedWebAccess?: boolean;
   userGeneratedContent?: boolean;
-  alcoholTobaccoDrugs?: string;
+  alcoholTobaccoDrugUse?: string;
   contests?: string;
   gamblingSimulated?: string;
-  gunsWeapons?: string;
-  medicalTreatment?: string;
-  profanity?: string;
-  sexualContentGraphic?: string;
-  sexualContent?: string;
+  gunsOrOtherWeapons?: string;
   horrorFear?: string;
   matureSuggestive?: string;
+  medicalTreatment?: string;
+  profanityHumor?: string;
+  sexualContentGraphicNudity?: string;
+  sexualContentNudity?: string;
   violenceCartoon?: string;
-  violenceRealisticProlonged?: string;
   violenceRealistic?: string;
-  kidsAgeBand?: string;
+  violenceRealisticGraphic?: string;
   ageRatingOverride?: string;
+  ageRatingOverrideV2?: string;
+  kidsAgeBand?: string;
   koreaAgeRatingOverride?: string;
+  developerAgeRatingInfoUrl?: string;
 }
 
 export interface LocaleValidation {
@@ -72,6 +80,7 @@ export interface LocaleValidation {
 }
 
 export interface MetadataPlanResult {
+  versionString: string | null;
   locales: LocaleValidation[];
   categoriesValid: boolean;
   categoryErrors: string[];
@@ -92,39 +101,6 @@ async function readJson<T>(filePath: string): Promise<T | null> {
   }
 }
 
-function validateAppInfo(data: unknown): { valid: boolean; errors: string[] } {
-  const errors: string[] = [];
-  if (data === null || typeof data !== "object") {
-    return { valid: false, errors: ["app-info.json must be a JSON object"] };
-  }
-  const obj = data as Record<string, unknown>;
-  if (obj.name !== undefined && typeof obj.name !== "string") {
-    errors.push("name must be a string");
-  }
-  if (obj.subtitle !== undefined && typeof obj.subtitle !== "string") {
-    errors.push("subtitle must be a string");
-  }
-  if (obj.privacyPolicyUrl !== undefined && typeof obj.privacyPolicyUrl !== "string") {
-    errors.push("privacyPolicyUrl must be a string");
-  }
-  return { valid: errors.length === 0, errors };
-}
-
-function validateVersionInfo(data: unknown): { valid: boolean; errors: string[] } {
-  const errors: string[] = [];
-  if (data === null || typeof data !== "object") {
-    return { valid: false, errors: ["version-info.json must be a JSON object"] };
-  }
-  const obj = data as Record<string, unknown>;
-  const stringFields = ["whatsNew", "description", "keywords", "marketingUrl", "supportUrl", "promotionalText"];
-  for (const field of stringFields) {
-    if (obj[field] !== undefined && typeof obj[field] !== "string") {
-      errors.push(`${field} must be a string`);
-    }
-  }
-  return { valid: errors.length === 0, errors };
-}
-
 function validateCategories(data: unknown): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
   if (data === null || typeof data !== "object") {
@@ -132,8 +108,12 @@ function validateCategories(data: unknown): { valid: boolean; errors: string[] }
   }
   const obj = data as Record<string, unknown>;
   const categoryFields = [
-    "primaryCategory", "primarySubcategoryOne", "primarySubcategoryTwo",
-    "secondaryCategory", "secondarySubcategoryOne", "secondarySubcategoryTwo",
+    "primaryCategory",
+    "primarySubcategoryOne",
+    "primarySubcategoryTwo",
+    "secondaryCategory",
+    "secondarySubcategoryOne",
+    "secondarySubcategoryTwo",
   ];
   for (const field of categoryFields) {
     if (obj[field] !== undefined && typeof obj[field] !== "string") {
@@ -150,15 +130,39 @@ function validateAgeRating(data: unknown): { valid: boolean; errors: string[] } 
   }
   const obj = data as Record<string, unknown>;
   const booleanFields = [
-    "advertising", "gambling", "healthOrWellness", "lootBox", "messagingAndChat",
-    "parentalControls", "ageAssurance", "unrestrictedWebAccess", "userGeneratedContent",
+    "advertising",
+    "ageAssurance",
+    "gambling",
+    "healthOrWellnessTopics",
+    "lootBox",
+    "messagingAndChat",
+    "parentalControls",
+    "socialMedia",
+    "socialMediaAgeRestricted",
+    "unrestrictedWebAccess",
+    "userGeneratedContent",
   ];
   const stringFields = [
-    "alcoholTobaccoDrugs", "contests", "gamblingSimulated", "gunsWeapons",
-    "medicalTreatment", "profanity", "sexualContentGraphic", "sexualContent",
-    "horrorFear", "matureSuggestive", "violenceCartoon", "violenceRealisticProlonged",
-    "violenceRealistic", "kidsAgeBand", "ageRatingOverride", "koreaAgeRatingOverride",
+    "alcoholTobaccoDrugUse",
+    "contests",
+    "gamblingSimulated",
+    "gunsOrOtherWeapons",
+    "horrorFear",
+    "matureSuggestive",
+    "medicalTreatment",
+    "profanityHumor",
+    "sexualContentGraphicNudity",
+    "sexualContentNudity",
+    "violenceCartoon",
+    "violenceRealistic",
+    "violenceRealisticGraphic",
+    "ageRatingOverride",
+    "ageRatingOverrideV2",
+    "kidsAgeBand",
+    "koreaAgeRatingOverride",
+    "developerAgeRatingInfoUrl",
   ];
+
   for (const field of booleanFields) {
     if (obj[field] !== undefined && typeof obj[field] !== "boolean") {
       errors.push(`${field} must be a boolean`);
@@ -174,34 +178,142 @@ function validateAgeRating(data: unknown): { valid: boolean; errors: string[] } 
 
 function validateCategoriesAgainstLive(
   categories: CategoriesFile,
-  liveCategories: Array<{ id?: string; platform?: string; name?: string }>
+  liveCategories: Array<{ id: string; platforms: string[] }>
 ): string[] {
   const errors: string[] = [];
-  const validNames = new Set(liveCategories.map((c) => c.name).filter(Boolean));
+  const validIds = new Set(liveCategories.map((category) => category.id));
   const categoryFields = [
-    "primaryCategory", "primarySubcategoryOne", "primarySubcategoryTwo",
-    "secondaryCategory", "secondarySubcategoryOne", "secondarySubcategoryTwo",
+    "primaryCategory",
+    "primarySubcategoryOne",
+    "primarySubcategoryTwo",
+    "secondaryCategory",
+    "secondarySubcategoryOne",
+    "secondarySubcategoryTwo",
   ] as const;
 
   for (const field of categoryFields) {
     const value = categories[field];
-    if (value !== undefined && !validNames.has(value)) {
+    if (value !== undefined && !validIds.has(value)) {
       errors.push(`Invalid ${field}: "${value}" — not found in ASC category list`);
     }
   }
+
   return errors;
 }
 
-async function discoverLocales(metadataDir: string): Promise<string[]> {
+async function listJsonBasenames(dir: string): Promise<string[]> {
   try {
-    const entries = await fs.readdir(metadataDir, { withFileTypes: true });
+    const entries = await fs.readdir(dir, { withFileTypes: true });
     return entries
-      .filter((e) => e.isDirectory())
-      .map((e) => e.name)
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+      .map((entry) => entry.name.replace(/\.json$/u, ""))
       .sort();
   } catch {
     return [];
   }
+}
+
+async function listVersionDirectories(versionRoot: string): Promise<string[]> {
+  try {
+    const entries = await fs.readdir(versionRoot, { withFileTypes: true });
+    return entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return [];
+  }
+}
+
+async function discoverMetadataTree(metadataDir: string): Promise<{
+  appInfoLocales: string[];
+  locales: string[];
+  versionLocales: string[];
+  versionString: string | null;
+  versionErrors: string[];
+}> {
+  const appInfoLocales = await listJsonBasenames(path.join(metadataDir, "app-info"));
+  const versionDirs = await listVersionDirectories(path.join(metadataDir, "version"));
+
+  if (versionDirs.length !== 1) {
+    const versionErrors = versionDirs.length === 0
+      ? ["No version metadata directory found under version/"]
+      : [`Expected exactly one version metadata directory under version/, found: ${versionDirs.join(", ")}`];
+    return {
+      appInfoLocales,
+      locales: appInfoLocales,
+      versionLocales: [],
+      versionString: null,
+      versionErrors,
+    };
+  }
+
+  const versionString = versionDirs[0];
+  const versionLocales = await listJsonBasenames(path.join(metadataDir, "version", versionString));
+  const locales = [...new Set([...appInfoLocales, ...versionLocales])].sort();
+
+  return {
+    appInfoLocales,
+    locales,
+    versionLocales,
+    versionString,
+    versionErrors: [],
+  };
+}
+
+function issueMessage(issue: AscMetadataIssue): string {
+  return issue.message ?? JSON.stringify(issue);
+}
+
+function issuePath(issue: AscMetadataIssue): string | null {
+  const candidate = issue.path ?? issue.file ?? issue.source;
+  return typeof candidate === "string" ? candidate : null;
+}
+
+function issueLocaleFromPath(filePath: string): string | null {
+  const normalized = filePath.replace(/\\/gu, "/");
+  const match = normalized.match(/\/(app-info|version\/[^/]+)\/([^/]+)\.json$/u);
+  return match?.[2] ?? null;
+}
+
+function issueScopeFromPath(filePath: string): "appInfo" | "versionInfo" | null {
+  const normalized = filePath.replace(/\\/gu, "/");
+  if (normalized.includes("/app-info/")) return "appInfo";
+  if (normalized.includes("/version/")) return "versionInfo";
+  return null;
+}
+
+function collectIssueBuckets(
+  issues: AscMetadataIssue[]
+): Map<string, { appInfoErrors: string[]; versionInfoErrors: string[] }> {
+  const buckets = new Map<string, { appInfoErrors: string[]; versionInfoErrors: string[] }>();
+
+  for (const issue of issues) {
+    const resolvedPath = issuePath(issue);
+    const locale = typeof issue.locale === "string"
+      ? issue.locale
+      : resolvedPath
+        ? issueLocaleFromPath(resolvedPath)
+        : null;
+    const scope = typeof issue.scope === "string"
+      ? issue.scope === "app-info"
+        ? "appInfo"
+        : issue.scope === "version"
+          ? "versionInfo"
+          : null
+      : resolvedPath
+        ? issueScopeFromPath(resolvedPath)
+        : null;
+
+    if (!locale || !scope) continue;
+
+    const bucket = buckets.get(locale) ?? { appInfoErrors: [], versionInfoErrors: [] };
+    if (scope === "appInfo") bucket.appInfoErrors.push(issueMessage(issue));
+    if (scope === "versionInfo") bucket.versionInfoErrors.push(issueMessage(issue));
+    buckets.set(locale, bucket);
+  }
+
+  return buckets;
 }
 
 export interface MetadataPlanOptions {
@@ -214,31 +326,48 @@ export interface MetadataPlanOptions {
 export async function runMetadataPlan(options: MetadataPlanOptions): Promise<MetadataPlanResult> {
   const { root, ascExecutor, gpcExecutor, appFacts } = options;
   const metadataDir = path.join(root, "store", "ios", "metadata");
+  const metadataTree = await discoverMetadataTree(metadataDir);
 
-  const locales = await discoverLocales(metadataDir);
-  const localeResults: LocaleValidation[] = [];
-
-  for (const locale of locales) {
-    const localeDir = path.join(metadataDir, locale);
-    const appInfo = await readJson<AppInfoFile>(path.join(localeDir, "app-info.json"));
-    const versionInfo = await readJson<VersionInfoFile>(path.join(localeDir, "version-info.json"));
-
-    const appInfoResult = appInfo !== null
-      ? validateAppInfo(appInfo)
-      : { valid: false, errors: ["app-info.json not found"] };
-
-    const versionInfoResult = versionInfo !== null
-      ? validateVersionInfo(versionInfo)
-      : { valid: false, errors: ["version-info.json not found"] };
-
-    localeResults.push({
-      locale,
-      appInfoValid: appInfoResult.valid,
-      appInfoErrors: appInfoResult.errors,
-      versionInfoValid: versionInfoResult.valid,
-      versionInfoErrors: versionInfoResult.errors,
-    });
+  let ascIssues: AscMetadataIssue[] = [];
+  if (ascExecutor) {
+    try {
+      ascIssues = await validateAscMetadataTree(metadataDir, ascExecutor);
+    } catch (err) {
+      ascIssues = [{ message: `Failed to validate iOS metadata: ${(err as Error).message}` }];
+    }
   }
+
+  const issueBuckets = collectIssueBuckets(ascIssues);
+  const locales = metadataTree.locales.length > 0
+    ? metadataTree.locales
+    : [...issueBuckets.keys()].sort();
+
+  const localeResults: LocaleValidation[] = locales.map((locale) => {
+    const bucket = issueBuckets.get(locale) ?? { appInfoErrors: [], versionInfoErrors: [] };
+    const appInfoFileExists = metadataTree.appInfoLocales.includes(locale);
+    const versionFileExists = metadataTree.versionString !== null
+      && metadataTree.versionLocales.includes(locale);
+
+    const appInfoErrors = [...bucket.appInfoErrors];
+    const versionInfoErrors = [...bucket.versionInfoErrors];
+
+    const appInfoValid = appInfoErrors.length === 0 && appInfoFileExists;
+    const versionInfoValid = versionInfoErrors.length === 0 && versionFileExists && metadataTree.versionErrors.length === 0;
+
+    return {
+      locale,
+      appInfoValid,
+      appInfoErrors: appInfoValid ? appInfoErrors : appInfoErrors.length > 0 ? appInfoErrors : ["app-info JSON not found for locale"],
+      versionInfoValid,
+      versionInfoErrors: versionInfoValid
+        ? versionInfoErrors
+        : versionInfoErrors.length > 0
+          ? versionInfoErrors
+          : metadataTree.versionErrors.length > 0
+            ? metadataTree.versionErrors
+            : ["version JSON not found for locale"],
+    };
+  });
 
   const categoriesFile = await readJson<CategoriesFile>(path.join(metadataDir, "categories.json"));
   let categoryErrors: string[] = [];
@@ -286,28 +415,24 @@ export async function runMetadataPlan(options: MetadataPlanOptions): Promise<Met
       const stat = await fs.stat(androidMetadataDir);
       androidDirExists = stat.isDirectory();
     } catch {
-      // Directory genuinely doesn't exist yet — no local Android metadata to
-      // validate. This is the only case that should be silently skipped.
+      // No local Android metadata tree present.
     }
 
     if (androidDirExists) {
       try {
         android = await validateAndroidMetadataTree(androidPackageName, androidMetadataDir, gpcExecutor);
       } catch (err) {
-        // A real failure to run validation (gpc missing, auth failure, an
-        // unparseable response) is NOT the same as "no metadata present" —
-        // surface it rather than silently reporting android: null, which
-        // would misleadingly look identical to "nothing to validate."
         android = [{ message: `Failed to validate Android metadata: ${(err as Error).message}` }];
       }
     }
   }
 
-  const allLocaleValid = localeResults.every((l) => l.appInfoValid && l.versionInfoValid);
+  const allLocaleValid = localeResults.every((locale) => locale.appInfoValid && locale.versionInfoValid);
   const androidValid = android === null || android.length === 0;
   const valid = allLocaleValid && categoriesValid && ageRatingValid && androidValid;
 
   return {
+    versionString: metadataTree.versionString,
     locales: localeResults,
     categoriesValid,
     categoryErrors,

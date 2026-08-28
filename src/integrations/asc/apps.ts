@@ -1,6 +1,6 @@
 import { AscCommandExecutor, defaultAscCommandExecutor } from "./toolCheck.js";
 import { FactStatus } from "../../shared/types.js";
-import { unwrapAscList } from "./response.js";
+import { unwrapAscFlatList } from "./response.js";
 
 export interface AscFindAppResult {
   found: boolean;
@@ -31,9 +31,12 @@ export async function findAscApp(
   }
 
   try {
-    const { stdout } = await executor("asc", ["apps", "list", "--output", "json"], {});
-    const apps = unwrapAscList<{
-      id?: string;
+    const { stdout } = await executor(
+      "asc",
+      ["apps", "list", "--bundle-id", bundleIdentifier, "--paginate", "--output", "json"],
+      {}
+    );
+    const apps = unwrapAscFlatList<{
       bundleId?: string;
       name?: string;
       bundleIdentifier?: string;

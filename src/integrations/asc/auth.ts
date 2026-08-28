@@ -6,40 +6,61 @@ export interface AscAuthResult {
   detail?: string;
 }
 
+interface AscAuthStatusCredential {
+  name?: string;
+  keyId?: string;
+  isDefault?: boolean;
+  storedIn?: string;
+  validation?: string;
+}
+
+interface AscAuthStatusResponse {
+  credentials?: AscAuthStatusCredential[];
+}
+
 /**
- * Wraps `asc auth check` to determine whether the `asc` CLI has an active
- * authenticated session. Read-only — creates, modifies, or deletes nothing.
+ * Wraps `asc auth status --validate` to determine whether the `asc` CLI has
+ * an active, working authenticated session. Read-only — creates, modifies,
+ * or deletes nothing (`--validate` only checks the stored key against the
+ * real ASC API, it does not mutate any credential or resource).
+ *
+ * `asc auth check` (an earlier, incorrect guess at the command name) does
+ * not exist on the real CLI — confirmed by running it directly against a
+ * real `asc` installation, which reports "unknown command `asc auth
+ * check`" and points to `asc auth status` instead.
  */
 export async function checkAscAuth(
   executor: AscCommandExecutor = defaultAscCommandExecutor
 ): Promise<AscAuthResult> {
   try {
-    const { stdout } = await executor("asc", ["auth", "check"], {});
-    const trimmed = stdout.trim();
-    // `asc auth check` exits 0 and prints account info when authenticated.
-    return {
-      authenticated: true,
-      account: trimmed || undefined,
-      detail: trimmed || "authenticated",
-    };
-  } catch (err) {
-    const stderr = (err as Error & { stderr?: string })?.stderr ?? "";
-    const message = (err as Error).message ?? "";
-    // Distinguish "not authenticated" from other errors.
-    if (
-      message.includes("not logged in") ||
-      message.includes("no active account") ||
-      stderr.includes("not logged in") ||
-      stderr.includes("no active account")
-    ) {
+    const { stdout } = await executor("asc", ["auth", "status", "--validate", "--output", "json"], {});
+    const parsed = JSON.parse(stdout) as AscAuthStatusResponse;
+    const credentials = parsed.credentials ?? [];
+    const active = credentials.find((c) => c.isDefault) ?? credentials[0];
+
+    if (!active) {
       return {
         authenticated: false,
-        detail: "asc is not authenticated — run `asc auth login` first",
+        detail: "asc has no stored credentials — run `asc auth login` first",
+      };
+    }
+    if (active.validation && active.validation !== "works") {
+      return {
+        authenticated: false,
+        account: active.name,
+        detail: `asc credential "${active.name}" failed validation: ${active.validation}`,
       };
     }
     return {
+      authenticated: true,
+      account: active.name,
+      detail: `authenticated as "${active.name}"${active.validation ? ` (validated: ${active.validation})` : ""}`,
+    };
+  } catch (err) {
+    const message = (err as Error).message ?? "";
+    return {
       authenticated: false,
-      detail: `asc auth check failed: ${message}`,
+      detail: `asc auth status failed: ${message}`,
     };
   }
 }

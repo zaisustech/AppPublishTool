@@ -47,15 +47,19 @@ async function writeFacts(root: string, facts: unknown) {
   await fs.writeFile(path.join(dir, "app-facts.json"), JSON.stringify(facts, null, 2));
 }
 
+const ascAuthOk = JSON.stringify({
+  credentials: [{ name: "default", isDefault: true, validation: "works" }],
+});
+
 function createAscExecutor(bundleIdFound: boolean) {
   return vi.fn()
     .mockResolvedValueOnce({ stdout: "" })   // --version (tool available)
-    .mockResolvedValueOnce({ stdout: "" })   // auth check
-    .mockResolvedValueOnce({ stdout: "[]" })  // apps list (not found)
+    .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+    .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // apps list (not found)
     .mockResolvedValueOnce({
       stdout: bundleIdFound
-        ? JSON.stringify([{ identifier: "com.example.test", name: "Test" }])
-        : "[]"
+        ? JSON.stringify({ data: [{ id: "bid-1", type: "bundleIds", attributes: { identifier: "com.example.test", name: "Test" } }] })
+        : JSON.stringify({ data: [] })
     });  // bundle-ids list
 }
 
@@ -84,10 +88,10 @@ describe("zapp apply", () => {
     // from runPlan's decision, once from createBundleId's own guard.
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version (tool available)
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: "[]" })  // apps list (not found)
-      .mockResolvedValueOnce({ stdout: "[]" })  // bundle-ids list (via runPlan, not found -> CREATE)
-      .mockResolvedValueOnce({ stdout: "[]" })  // bundle-ids list (via createBundleId's own guard, still not found)
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // apps list (not found)
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // bundle-ids list (via runPlan, not found -> CREATE)
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // bundle-ids list (via createBundleId's own guard, still not found)
       .mockResolvedValueOnce({ stdout: "" });   // bundle-ids create
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
@@ -106,10 +110,10 @@ describe("zapp apply", () => {
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: "[]" })  // apps list (not found)
-      .mockResolvedValueOnce({ stdout: "[]" })  // bundle-ids list (via runPlan, not found -> CREATE)
-      .mockResolvedValueOnce({ stdout: "[]" })  // bundle-ids list (via createBundleId's own guard, still not found)
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // apps list (not found)
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // bundle-ids list (via runPlan, not found -> CREATE)
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // bundle-ids list (via createBundleId's own guard, still not found)
       .mockRejectedValueOnce(new Error("permission denied"));  // bundle-ids create fails
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
@@ -126,9 +130,11 @@ describe("zapp apply", () => {
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: "[]" })  // apps list (not found -> BLOCK)
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ identifier: "com.example.test", name: "Test" }]) });  // bundle-ids list (found -> REUSE)
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // apps list (not found -> BLOCK)
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "bid-1", type: "bundleIds", attributes: { identifier: "com.example.test", name: "Test" } }] }),
+      });  // bundle-ids list (found -> REUSE)
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
     const result = await runApply({ root, confirm: true, ascExecutor, gpcExecutor });
@@ -148,9 +154,13 @@ describe("zapp apply", () => {
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ bundleId: "com.example.test" }]) })  // apps list (found -> REUSE)
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ identifier: "com.example.test" }]) });  // bundle-ids list (found -> REUSE)
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "app-1", type: "apps", attributes: { bundleId: "com.example.test" } }] }),
+      })  // apps list (found -> REUSE)
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "bid-1", type: "bundleIds", attributes: { identifier: "com.example.test" } }] }),
+      });  // bundle-ids list (found -> REUSE)
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
     const result = await runApply({ root, confirm: true, ascExecutor, gpcExecutor });

@@ -1,6 +1,6 @@
 import { AscCommandExecutor, defaultAscCommandExecutor } from "./toolCheck.js";
 import { FactStatus } from "../../shared/types.js";
-import { unwrapAscList } from "./response.js";
+import { unwrapAscFlatList } from "./response.js";
 
 export interface AscBundleIdResult {
   found: boolean;
@@ -11,9 +11,8 @@ export interface AscBundleIdResult {
 }
 
 /**
- * Looks up whether an ASC bundle ID already exists for the given identifier,
- * using `asc bundle-ids list --identifier <id> --platform ios`. Read-only —
- * never registers a bundle ID.
+ * Looks up whether an ASC bundle ID already exists for the given identifier.
+ * Read-only — never registers a bundle ID.
  *
  * Returns a refusal (without calling `asc`) when the fact status is not VERIFIED.
  */
@@ -32,10 +31,10 @@ export async function checkBundleId(
   try {
     const { stdout } = await executor(
       "asc",
-      ["bundle-ids", "list", "--identifier", identifier, "--platform", "ios", "--output", "json"],
+      ["bundle-ids", "list", "--paginate", "--output", "json"],
       {}
     );
-    const bundleIds = unwrapAscList<{
+    const bundleIds = unwrapAscFlatList<{
       identifier?: string;
       name?: string;
     }>(JSON.parse(stdout));
@@ -97,7 +96,7 @@ export async function createBundleId(
   try {
     await executor(
       "asc",
-      ["bundle-ids", "create", "--name", name, "--identifier", identifier, "--platform", "ios"],
+      ["bundle-ids", "create", "--name", name, "--identifier", identifier, "--platform", "IOS"],
       {}
     );
     return {

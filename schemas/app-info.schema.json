@@ -7,6 +7,8 @@
   "properties": {
     "name": { "type": "string" },
     "subtitle": { "type": "string" },
-    "privacyPolicyUrl": { "type": "string" }
+    "privacyPolicyUrl": { "type": "string" },
+    "privacyChoicesUrl": { "type": "string" },
+    "privacyPolicyText": { "type": "string" }
   }
 }

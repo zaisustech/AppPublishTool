@@ -47,6 +47,10 @@ async function writeFacts(root: string, facts: unknown) {
   await fs.writeFile(path.join(dir, "app-facts.json"), JSON.stringify(facts, null, 2));
 }
 
+const ascAuthOk = JSON.stringify({
+  credentials: [{ name: "default", isDefault: true, validation: "works" }],
+});
+
 describe("zapp plan", () => {
   // The GPC live auth check needs a service-account key path — supply one via
   // env var so these tests don't depend on (or pollute) the real
@@ -71,9 +75,13 @@ describe("zapp plan", () => {
     const ascApps = [{ bundleId: "com.example.test", name: "Test App" }];
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version (tool available)
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: JSON.stringify(ascApps) })  // apps list
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ identifier: "com.example.test", name: "Test" }]) });  // bundle-ids list
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "app-1", type: "apps", attributes: ascApps[0] }] }),
+      })  // apps list
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "bid-1", type: "bundleIds", attributes: { identifier: "com.example.test", name: "Test" } }] }),
+      });  // bundle-ids list
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
     const report = await runPlan({ root, ascExecutor, gpcExecutor });
@@ -90,9 +98,11 @@ describe("zapp plan", () => {
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version (tool available)
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: "[]" })  // apps list (not found)
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ identifier: "com.example.test", name: "Test" }]) });  // bundle-ids list
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // apps list (not found)
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "bid-1", type: "bundleIds", attributes: { identifier: "com.example.test", name: "Test" } }] }),
+      });  // bundle-ids list
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
     const report = await runPlan({ root, ascExecutor, gpcExecutor });
@@ -110,9 +120,11 @@ describe("zapp plan", () => {
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version (tool available)
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ bundleId: "com.example.test", name: "Test App" }]) })  // apps list (app exists)
-      .mockResolvedValueOnce({ stdout: "[]" });  // bundle-ids list (not found)
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "app-1", type: "apps", attributes: { bundleId: "com.example.test", name: "Test App" } }] }),
+      })  // apps list (app exists)
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) });  // bundle-ids list (not found)
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
     const report = await runPlan({ root, ascExecutor, gpcExecutor });
@@ -128,9 +140,11 @@ describe("zapp plan", () => {
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })   // --version (tool available)
-      .mockResolvedValueOnce({ stdout: "" })   // auth check
-      .mockResolvedValueOnce({ stdout: "[]" })  // apps list (not found)
-      .mockResolvedValueOnce({ stdout: JSON.stringify([{ identifier: "com.example.test", name: "Test" }]) });  // bundle-ids list (found)
+      .mockResolvedValueOnce({ stdout: ascAuthOk })   // auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })  // apps list (not found)
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({ data: [{ id: "bid-1", type: "bundleIds", attributes: { identifier: "com.example.test", name: "Test" } }] }),
+      });  // bundle-ids list (found)
     const gpcExecutor = vi.fn().mockRejectedValue(new Error("not found"));
 
     const report = await runPlan({ root, ascExecutor, gpcExecutor });
@@ -145,7 +159,11 @@ describe("zapp plan", () => {
     await writeFacts(root, fakeFacts());
 
     // ASC: auth check passes (mock), app lookup returns empty
-    const ascExecutor = vi.fn().mockResolvedValue({ stdout: "[]" });
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({ stdout: "" })
+      .mockResolvedValueOnce({ stdout: ascAuthOk })
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) });
     // GPC: first call is --version (succeeds), second is auth check (succeeds),
     // third is apps details (not found)
     const gpcExecutor = vi.fn()
@@ -222,7 +240,11 @@ describe("zapp plan", () => {
     cleanupDirs.push(root);
     await writeFacts(root, fakeFacts());
 
-    const ascExecutor = vi.fn().mockResolvedValue({ stdout: "[]" });
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({ stdout: "" })
+      .mockResolvedValueOnce({ stdout: ascAuthOk })
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) })
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ data: [] }) });
     const gpcExecutor = vi.fn().mockResolvedValue({
       stdout: JSON.stringify({ title: "Test App" }),
     });

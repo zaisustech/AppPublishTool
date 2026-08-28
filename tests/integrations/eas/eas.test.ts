@@ -12,6 +12,18 @@ describe("EAS auth check", () => {
     expect(result.account).toBe("user@example.com");
   });
 
+  it("extracts only the username from real multi-line eas whoami output (username, email, then an Accounts: listing)", async () => {
+    const executor = vi.fn()
+      .mockResolvedValueOnce({ stdout: "" }) // eas --version
+      .mockResolvedValueOnce({
+        stdout: "zaisustechnologies\nadmin@zaisustechnologies.com\n\nAccounts:\n• zaisustechnologies (Role: Owner)\n• zaisustechnologiess-organization (Role: Owner)\n",
+      });
+    const result = await checkEasAuth(executor);
+    expect(result.authenticated).toBe(true);
+    expect(result.account).toBe("zaisustechnologies");
+    expect(result.detail).toBe("authenticated as zaisustechnologies");
+  });
+
   it("reports not authenticated when eas whoami returns empty", async () => {
     const executor = vi.fn()
       .mockResolvedValueOnce({ stdout: "" })

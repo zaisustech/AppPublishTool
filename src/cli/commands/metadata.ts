@@ -2,7 +2,6 @@ import { runMetadataPlan } from "../../metadata/plan.js";
 import { runMetadataApply } from "../../metadata/apply.js";
 import { readAppFacts } from "../../state/appFacts.js";
 import { findAscApp, checkAscAuth, checkAscToolAvailable } from "../../integrations/asc/index.js";
-import { findAppInfo } from "../../integrations/asc/metadata.js";
 import { defaultAscCommandExecutor } from "../../integrations/asc/toolCheck.js";
 import type { GpcMetadataIssue } from "../../integrations/gpc/metadata.js";
 
@@ -18,13 +17,6 @@ function printAndroidPlan(android: GpcMetadataIssue[]) {
   }
 }
 
-const STATUS_ICON: Record<string, string> = {
-  REUSE: "✓",
-  CREATE: "+",
-  BLOCK: "✗",
-  UPDATE: "~",
-};
-
 export async function runMetadataPlanCommand(cwd: string): Promise<number> {
   try {
     const facts = await readAppFacts(cwd);
@@ -34,6 +26,12 @@ export async function runMetadataPlanCommand(cwd: string): Promise<number> {
     const report = await runMetadataPlan({ root: cwd, appFacts: facts, ascExecutor: defaultAscCommandExecutor });
 
     console.log("Zapp metadata plan (dry-run)\n");
+
+    if (report.versionString) {
+      console.log(`iOS Version: ${report.versionString}\n`);
+    } else {
+      console.log("iOS Version: not found\n");
+    }
 
     for (const locale of report.locales) {
       const appInfoStatus = locale.appInfoValid ? "✓ valid" : "✗ invalid";
@@ -133,17 +131,10 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
       }
 
       const appId = appResult.appId;
-      const appInfoResult = await findAppInfo(appId);
-      if (!appInfoResult.found || !appInfoResult.appInfoId) {
-        console.error(`No AppInfo record found for app ${appId}: ${appInfoResult.detail ?? ""}`);
-        return 1;
-      }
-      const appInfoId = appInfoResult.appInfoId;
 
       result = await runMetadataApply({
         root: cwd,
         appId,
-        appInfoId,
         confirm,
         plan,
         ascExecutor,
@@ -152,19 +143,14 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
       result = await runMetadataApply({
         root: cwd,
         appId: "",
-        appInfoId: "",
         confirm,
         plan,
       });
     }
 
-    for (const resolution of result.localeResolutions) {
-      const appIcon = STATUS_ICON[resolution.appInfo.action];
-      const versionIcon = STATUS_ICON[resolution.versionInfo.action];
-      console.log(`Locale: ${resolution.locale}`);
-      console.log(`  ${appIcon} App Info: ${resolution.appInfo.action} — ${resolution.appInfo.detail}`);
-      console.log(`  ${versionIcon} Version Info: ${resolution.versionInfo.action} — ${resolution.versionInfo.detail}`);
-      console.log();
+    if (result.metadataPush) {
+      const icon = result.metadataPush.pushed ? "✓" : "✗";
+      console.log(`${icon} iOS Metadata: ${result.metadataPush.detail}`);
     }
 
     if (result.categoriesApplied) {
@@ -192,19 +178,17 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
       console.log("Executed:");
       for (const action of result.executed) {
         const label = action.success ? `[${action.action}]` : "[failed]";
-        console.log(`  ${label} ${action.locale} ${action.resource}: ${action.detail}`);
+        console.log(`  ${label} ${action.scope}: ${action.detail}`);
       }
       console.log();
     }
 
     if (!confirm) {
-      const hasChanges = result.localeResolutions.some(
-        (r) => r.appInfo.action === "CREATE" || r.versionInfo.action === "CREATE"
-      );
+      const hasChanges = !!result.metadataPush || !!result.categoriesApplied || !!result.ageRatingApplied || !!result.androidPush;
       if (hasChanges) {
         console.log("Result: Changes would be applied. Run with --confirm to execute.");
       } else {
-        console.log("Result: All locales can reuse existing records.");
+        console.log("Result: No metadata changes detected.");
       }
       return 0;
     }
@@ -216,7 +200,7 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
       return failed > 0 ? 1 : 0;
     }
 
-    console.log("Result: All locales can reuse existing records.");
+    console.log("Result: No metadata changes executed.");
     return 0;
   } catch (err) {
     console.error(`Metadata apply failed: ${(err as Error).message}`);
