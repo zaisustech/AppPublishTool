@@ -28,7 +28,9 @@ describe("zapp build", () => {
     const result = await runBuild({ root, profile: "production", confirm: false, easExecutor });
     expect(result.dryRun).toBe(true);
     expect(result.profile).toBe("production");
+    expect(result.mode).toBe("eas");
     expect(result.authenticated).toBe(true);
+    expect(result.authProvider).toBe("EAS");
     expect(result.buildId).toBeUndefined();
     // Only checkEasAuth calls should have happened (2: version + whoami)
     expect(easExecutor).toHaveBeenCalledTimes(2);
@@ -41,7 +43,9 @@ describe("zapp build", () => {
 
     const result = await runBuild({ root, profile: "production", confirm: true, easExecutor });
     expect(result.dryRun).toBe(false);
+    expect(result.mode).toBe("eas");
     expect(result.authenticated).toBe(false);
+    expect(result.authProvider).toBe("EAS");
     expect(result.buildId).toBeUndefined();
     expect(result.detail).toContain("required");
   });
@@ -58,6 +62,8 @@ describe("zapp build", () => {
     expect(result.dryRun).toBe(false);
     expect(result.buildId).toBe("build-789");
     expect(result.authenticated).toBe(true);
+    expect(result.mode).toBe("eas");
+    expect(result.authProvider).toBe("EAS");
 
     // Verify eas-state.json was written
     const statePath = path.join(root, ".publisher", "eas-state.json");
@@ -77,6 +83,8 @@ describe("zapp build", () => {
     expect(result.dryRun).toBe(false);
     expect(result.buildId).toBe("build-android-1");
     expect(result.authenticated).toBe(true);
+    expect(result.mode).toBe("eas");
+    expect(result.authProvider).toBe("EAS");
 
     // Verify eas-state.json was written to android section
     const statePath = path.join(root, ".publisher", "eas-state.json");
@@ -92,6 +100,7 @@ describe("zapp build", () => {
 
     const result = await runBuild({ root, profile: "production", platform: "android", confirm: false, easExecutor });
     expect(result.dryRun).toBe(true);
+    expect(result.mode).toBe("eas");
     expect(result.detail).toContain("Android");
     expect(result.detail).not.toContain("iOS");
   });
@@ -112,5 +121,141 @@ describe("zapp build", () => {
       const args = (call[1] as string[]).join(" ");
       expect(args).not.toContain("build:view");
     }
+  });
+
+  it("app-store dry-run reports missing ipa path without mutating", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    const ascExecutor = vi.fn().mockResolvedValue({
+      stdout: JSON.stringify({
+        credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+      }),
+    });
+
+    const result = await runBuild({ root, mode: "app-store", confirm: false, ascExecutor });
+    expect(result).toMatchObject({
+      dryRun: true,
+      mode: "app-store",
+      authenticated: true,
+      authProvider: "ASC",
+      detail: expect.stringContaining("No iOS workspace or project found"),
+    });
+  });
+
+  it("app-store confirm blocks on android", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+
+    const result = await runBuild({ root, platform: "android", mode: "app-store", ipaPath: "/tmp/App.ipa", confirm: true });
+    expect(result).toMatchObject({
+      dryRun: false,
+      mode: "app-store",
+      authenticated: false,
+      authProvider: "ASC",
+      detail: 'Build mode "app-store" is only supported for iOS',
+    });
+  });
+
+  it("app-store confirm uploads an ipa after resolving config and ASC app id", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({ stdout: "" });
+
+    const result = await runBuild({
+      root,
+      mode: "app-store",
+      ipaPath: "/tmp/App.ipa",
+      confirm: true,
+      ascExecutor,
+      expoConfigExecutor: async () => ({
+        stdout: JSON.stringify({
+          version: "1.2.3",
+          ios: { bundleIdentifier: "com.example.capabilityfixture" },
+        }),
+        stderr: "",
+      }),
+    });
+
+    expect(result).toMatchObject({
+      dryRun: false,
+      mode: "app-store",
+      authenticated: true,
+      authProvider: "ASC",
+      detail: "IPA upload started for App Store Connect app 6805747041 version 1.2.3",
+    });
+    expect(ascExecutor).toHaveBeenNthCalledWith(2, "asc", [
+      "apps", "list", "--bundle-id", "com.example.capabilityfixture", "--paginate", "--output", "json",
+    ], {});
+    expect(ascExecutor).toHaveBeenNthCalledWith(3, "asc", [
+      "publish", "appstore",
+      "--app", "6805747041",
+      "--ipa", "/tmp/App.ipa",
+      "--version", "1.2.3",
+      "--confirm",
+    ], {});
+  });
+
+  it("app-store confirm auto-detects the local workspace and scheme when no ipa is provided", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({ stdout: "" });
+
+    const result = await runBuild({
+      root,
+      mode: "app-store",
+      confirm: true,
+      ascExecutor,
+      expoConfigExecutor: async () => ({
+        stdout: JSON.stringify({
+          version: "1.2.3",
+          ios: { bundleIdentifier: "com.example.capabilityfixture" },
+        }),
+        stderr: "",
+      }),
+      xcodeListExecutor: async () => ({
+        stdout: JSON.stringify({ workspace: { schemes: ["App"] } }),
+        stderr: "",
+      }),
+    });
+
+    expect(result).toMatchObject({
+      dryRun: false,
+      mode: "app-store",
+      authenticated: true,
+      authProvider: "ASC",
+      detail: "Local iOS build and App Store upload started for app 6805747041 version 1.2.3 using scheme App",
+    });
+    expect(ascExecutor).toHaveBeenNthCalledWith(3, "asc", [
+      "publish", "appstore",
+      "--app", "6805747041",
+      "--version", "1.2.3",
+      "--scheme", "App",
+      "--confirm",
+      "--workspace", path.join(root, "ios", "App.xcworkspace"),
+    ], { cwd: root });
   });
 });

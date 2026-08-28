@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 
 export interface ResolvedExpoConfig {
-  ios?: { bundleIdentifier?: string; [key: string]: unknown };
+  ios?: { bundleIdentifier?: string; appleTeamId?: string; [key: string]: unknown };
   android?: { package?: string; [key: string]: unknown };
   [key: string]: unknown;
 }

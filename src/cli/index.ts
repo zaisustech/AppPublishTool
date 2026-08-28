@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { BuildMode } from "../build/index.js";
 import { Platform } from "../integrations/eas/build.js";
 
 /**
@@ -10,6 +11,13 @@ import { Platform } from "../integrations/eas/build.js";
 export function parsePlatform(value: string | undefined): Platform | null {
   if (value === undefined || value === "ios" || value === "android") {
     return (value as Platform | undefined) ?? "ios";
+  }
+  return null;
+}
+
+export function parseBuildMode(value: string | undefined): BuildMode | null {
+  if (value === undefined || value === "eas" || value === "app-store") {
+    return (value as BuildMode | undefined) ?? "eas";
   }
   return null;
 }
@@ -89,18 +97,51 @@ export function buildCli(): Command {
 
   program
     .command("build")
-    .description("Start an EAS build (dry-run without --confirm)")
+    .description("Start a build/upload lane (EAS by default; App Store IPA upload for iOS via --mode app-store)")
     .option("--platform <ios|android>", "Target platform", "ios")
+    .option("--mode <eas|app-store>", "Build mode", "eas")
     .option("--profile <name>", "Build profile from eas.json", "production")
+    .option("--ipa <path>", "Existing IPA to upload when --mode app-store is used")
+    .option("--workspace <path>", "Xcode workspace to build when --mode app-store uses a local project")
+    .option("--project <path>", "Xcode project to build when --mode app-store uses a local project")
+    .option("--scheme <name>", "Xcode scheme to build when --mode app-store uses a local project")
+    .option("--team-id <id>", "Apple Developer team ID to wire into the Xcode project for automatic signing in app-store mode")
     .option("--confirm", "Actually start the build (without this flag, behaves as dry-run)")
-    .action(async (opts: { platform?: string; profile?: string; confirm?: boolean }) => {
+    .action(async (opts: {
+      platform?: string;
+      mode?: string;
+      profile?: string;
+      ipa?: string;
+      workspace?: string;
+      project?: string;
+      scheme?: string;
+      teamId?: string;
+      confirm?: boolean;
+    }) => {
       const platform = parsePlatform(opts.platform);
       if (platform === null) {
         console.error(`Invalid --platform "${opts.platform}" — must be "ios" or "android"`);
         process.exitCode = 1;
         return;
       }
-      const exitCode = await runBuildCommand(process.cwd(), opts.profile ?? "production", platform, opts.confirm ?? false);
+      const mode = parseBuildMode(opts.mode);
+      if (mode === null) {
+        console.error(`Invalid --mode "${opts.mode}" — must be "eas" or "app-store"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runBuildCommand(
+        process.cwd(),
+        opts.profile ?? "production",
+        platform,
+        mode,
+        opts.ipa,
+        opts.workspace,
+        opts.project,
+        opts.scheme,
+        opts.teamId,
+        opts.confirm ?? false
+      );
       process.exitCode = exitCode;
     });
 

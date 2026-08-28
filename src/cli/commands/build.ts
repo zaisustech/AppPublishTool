@@ -1,22 +1,59 @@
+import { BuildMode, runBuild } from "../../build/index.js";
 import { Platform } from "../../integrations/eas/build.js";
-import { runBuild } from "../../build/index.js";
 import { EasCommandExecutor } from "../../integrations/eas/auth.js";
+import { AscCommandExecutor } from "../../integrations/asc/index.js";
 
 export async function runBuildCommand(
   cwd: string,
   profile: string,
   platform: Platform,
+  mode: BuildMode,
+  ipaPath: string | undefined,
+  workspacePath: string | undefined,
+  projectPath: string | undefined,
+  scheme: string | undefined,
+  teamId: string | undefined,
   confirm: boolean,
-  easExecutor?: EasCommandExecutor
+  easExecutor?: EasCommandExecutor,
+  ascExecutor?: AscCommandExecutor
 ): Promise<number> {
   try {
-    const result = await runBuild({ root: cwd, profile, platform, confirm, easExecutor });
+    const result = await runBuild({
+      root: cwd,
+      profile,
+      platform,
+      mode,
+      ipaPath,
+      workspacePath,
+      projectPath,
+      scheme,
+      teamId,
+      confirm,
+      easExecutor,
+      ascExecutor,
+    });
 
     console.log(confirm ? "Zapp build (confirmed)\n" : "Zapp build (dry-run)\n");
 
     console.log(`Platform: ${platform === "ios" ? "iOS" : "Android"}`);
+    console.log(`Mode: ${mode}`);
     console.log(`Profile: ${result.profile}`);
-    console.log(`EAS auth: ${result.authenticated ? "authenticated" : "not authenticated"}`);
+    if (ipaPath) {
+      console.log(`IPA: ${ipaPath}`);
+    }
+    if (workspacePath) {
+      console.log(`Workspace: ${workspacePath}`);
+    }
+    if (projectPath) {
+      console.log(`Project: ${projectPath}`);
+    }
+    if (scheme) {
+      console.log(`Scheme: ${scheme}`);
+    }
+    if (teamId) {
+      console.log(`Team ID: ${teamId}`);
+    }
+    console.log(`${result.authProvider} auth: ${result.authenticated ? "authenticated" : "not authenticated"}`);
     if (result.authDetail) {
       console.log(`  ${result.authDetail}`);
     }
@@ -34,7 +71,15 @@ export async function runBuildCommand(
       }
     }
 
-    return confirm && result.buildId ? 0 : (result.authenticated ? 0 : 1);
+    if (!confirm) return 0;
+    if (mode === "app-store") {
+      return result.detail?.startsWith("Failed") || result.detail?.startsWith("Build mode") || result.detail?.startsWith("App Store mode requires")
+        || result.detail?.startsWith("ASC authentication required") || result.detail?.startsWith("Could not resolve")
+        || result.detail?.startsWith("No ")
+        ? 1
+        : 0;
+    }
+    return result.buildId ? 0 : (result.authenticated ? 0 : 1);
   } catch (err) {
     console.error(`Build failed: ${(err as Error).message}`);
     return 1;

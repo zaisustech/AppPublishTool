@@ -8,8 +8,9 @@ export type AscCommandExecutor = (
 
 export const defaultAscCommandExecutor: AscCommandExecutor = (command, args, opts) =>
   new Promise((resolve, reject) => {
-    execFile(command, args, { cwd: opts.cwd, env: opts.env }, (error, stdout) => {
+    execFile(command, args, { cwd: opts.cwd, env: opts.env, maxBuffer: 50 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (error) {
+        Object.assign(error, { stdout, stderr });
         reject(error);
         return;
       }

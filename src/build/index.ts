@@ -1,20 +1,46 @@
+import {
+  checkAscAuth,
+  AscCommandExecutor,
+  createPathSafeBuildRoot,
+  detectLocalIosBuildTarget,
+  ensureDevelopmentTeam,
+  findAscApp,
+  patchHermesTarPathHandling,
+  publishIpaToAppStore,
+  publishProjectToAppStore,
+  XcodeListExecutor,
+} from "../integrations/asc/index.js";
+import { resolveExpoConfig, ExpoConfigExecutor } from "../discovery/expoConfig.js";
 import { checkEasAuth, EasCommandExecutor } from "../integrations/eas/auth.js";
 import { Platform, startBuild } from "../integrations/eas/build.js";
 import { readEasState, writeEasState } from "../state/easState.js";
+
+export type BuildMode = "eas" | "app-store";
 
 export interface BuildOptions {
   root: string;
   profile?: string;
   platform?: Platform;
+  mode?: BuildMode;
+  ipaPath?: string;
+  workspacePath?: string;
+  projectPath?: string;
+  scheme?: string;
+  teamId?: string;
   confirm?: boolean;
   easExecutor?: EasCommandExecutor;
+  ascExecutor?: AscCommandExecutor;
+  expoConfigExecutor?: ExpoConfigExecutor;
+  xcodeListExecutor?: XcodeListExecutor;
 }
 
 export interface BuildResult {
   dryRun: boolean;
   buildId?: string;
   profile: string;
+  mode: BuildMode;
   authenticated: boolean;
+  authProvider: "EAS" | "ASC";
   authDetail?: string;
   detail?: string;
 }
@@ -25,7 +51,214 @@ export interface BuildResult {
  * With --confirm: checks EAS auth, starts the build, returns immediately.
  */
 export async function runBuild(options: BuildOptions): Promise<BuildResult> {
-  const { root, profile = "production", platform = "ios", confirm = false, easExecutor } = options;
+  const {
+    root,
+    profile = "production",
+    platform = "ios",
+    mode = "eas",
+    ipaPath,
+    workspacePath,
+    projectPath,
+    scheme,
+    teamId,
+    confirm = false,
+    easExecutor,
+    ascExecutor,
+    expoConfigExecutor,
+    xcodeListExecutor,
+  } = options;
+
+  if (mode === "app-store") {
+    if (platform !== "ios") {
+      return {
+        dryRun: !confirm,
+        profile,
+        mode,
+        authenticated: false,
+        authProvider: "ASC",
+        detail: `Build mode "app-store" is only supported for iOS`,
+      };
+    }
+
+    const authResult = await checkAscAuth(ascExecutor);
+
+    let localBuildTarget:
+      | { workspace?: string; project?: string; scheme: string }
+      | undefined;
+
+    if (!ipaPath) {
+      if (scheme && (workspacePath || projectPath)) {
+        localBuildTarget = {
+          workspace: workspacePath,
+          project: projectPath,
+          scheme,
+        };
+      } else {
+        const detected = await detectLocalIosBuildTarget(root, xcodeListExecutor);
+        if (detected.found && detected.target) {
+          localBuildTarget = detected.target;
+        } else {
+          return {
+            dryRun: !confirm,
+            profile,
+            mode,
+            authenticated: authResult.authenticated,
+            authProvider: "ASC",
+            authDetail: authResult.detail,
+            detail: detected.detail ?? `App Store mode requires --ipa <path> or a detectable iOS workspace/project + scheme`,
+          };
+        }
+      }
+    }
+
+    if (!ipaPath && !localBuildTarget) {
+      return {
+        dryRun: !confirm,
+        profile,
+        mode,
+        authenticated: authResult.authenticated,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: `App Store mode requires --ipa <path> or a detectable iOS workspace/project + scheme`,
+      };
+    }
+
+    if (!confirm) {
+      return {
+        dryRun: true,
+        profile,
+        mode,
+        authenticated: authResult.authenticated,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: authResult.authenticated
+          ? ipaPath
+            ? `Would upload IPA ${ipaPath} to App Store Connect`
+            : `Would build and upload iOS app to App Store Connect using scheme ${localBuildTarget!.scheme}`
+          : ipaPath
+            ? `Would upload IPA ${ipaPath} to App Store Connect (ASC not authenticated)`
+            : `Would build and upload iOS app to App Store Connect using scheme ${localBuildTarget!.scheme} (ASC not authenticated)`,
+      };
+    }
+
+    if (!authResult.authenticated) {
+      return {
+        dryRun: false,
+        profile,
+        mode,
+        authenticated: false,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: `ASC authentication required: ${authResult.detail}`,
+      };
+    }
+
+    const configResult = await resolveExpoConfig(root, expoConfigExecutor);
+    const bundleIdentifier = configResult.config?.ios?.bundleIdentifier;
+    const resolvedTeamId = teamId ?? (typeof configResult.config?.ios?.appleTeamId === "string"
+      ? configResult.config.ios.appleTeamId
+      : undefined);
+    const versionString = typeof configResult.config?.version === "string" ? configResult.config.version : undefined;
+
+    if (!bundleIdentifier) {
+      return {
+        dryRun: false,
+        profile,
+        mode,
+        authenticated: true,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: configResult.error
+          ? `Could not resolve Expo config: ${configResult.error}`
+          : `No ios.bundleIdentifier found in resolved Expo config`,
+      };
+    }
+
+    if (!versionString) {
+      return {
+        dryRun: false,
+        profile,
+        mode,
+        authenticated: true,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: `No version found in resolved Expo config`,
+      };
+    }
+
+    if (localBuildTarget && resolvedTeamId) {
+      const signingResult = await ensureDevelopmentTeam(localBuildTarget, resolvedTeamId);
+      if (!signingResult.updated && signingResult.detail?.startsWith("Failed")) {
+        return {
+          dryRun: false,
+          profile,
+          mode,
+          authenticated: true,
+          authProvider: "ASC",
+          authDetail: authResult.detail,
+          detail: signingResult.detail,
+        };
+      }
+    }
+
+    if (localBuildTarget && root.includes(" ")) {
+      await patchHermesTarPathHandling(root);
+    }
+
+    const appResult = await findAscApp(bundleIdentifier, "VERIFIED", ascExecutor);
+    if (!appResult.found || !appResult.appId) {
+      return {
+        dryRun: false,
+        profile,
+        mode,
+        authenticated: true,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: appResult.detail ?? appResult.refusal ?? `No App Store Connect app found for ${bundleIdentifier}`,
+      };
+    }
+
+    let publishResult;
+    if (ipaPath) {
+      publishResult = await publishIpaToAppStore(
+        appResult.appId,
+        versionString,
+        ipaPath,
+        true,
+        ascExecutor
+      );
+    } else {
+      const pathSafeRoot = await createPathSafeBuildRoot(root);
+      const mappedTarget = {
+        workspace: localBuildTarget!.workspace?.replace(root, pathSafeRoot.root),
+        project: localBuildTarget!.project?.replace(root, pathSafeRoot.root),
+        scheme: localBuildTarget!.scheme,
+      };
+
+      try {
+        publishResult = await publishProjectToAppStore(
+          appResult.appId,
+          versionString,
+          mappedTarget,
+          true,
+          ascExecutor,
+          pathSafeRoot.root
+        );
+      } finally {
+        await pathSafeRoot.cleanup();
+      }
+    }
+
+    return {
+      dryRun: false,
+      profile,
+      mode,
+      authenticated: true,
+      authProvider: "ASC",
+      authDetail: authResult.detail,
+      detail: publishResult.detail,
+    };
+  }
 
   // Always check EAS auth status for reporting
   const authResult = await checkEasAuth(easExecutor);
@@ -34,7 +267,9 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
     return {
       dryRun: true,
       profile,
+      mode,
       authenticated: authResult.authenticated,
+      authProvider: "EAS",
       authDetail: authResult.detail,
       detail: authResult.authenticated
         ? `Would start ${platform === "ios" ? "iOS" : "Android"} build with profile "${profile}"`
@@ -47,7 +282,9 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
     return {
       dryRun: false,
       profile,
+      mode,
       authenticated: false,
+      authProvider: "EAS",
       authDetail: authResult.detail,
       detail: `EAS authentication required: ${authResult.detail}`,
     };
@@ -70,7 +307,9 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
     dryRun: false,
     buildId: buildResult.buildId,
     profile,
+    mode,
     authenticated: true,
+    authProvider: "EAS",
     authDetail: authResult.detail,
     detail: buildResult.detail,
   };
