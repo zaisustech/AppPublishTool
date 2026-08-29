@@ -1,6 +1,6 @@
 ---
 name: store-content
-description: Generate App Store / Google Play store listing content — title, subtitle, description, keywords, release notes ("What's New") — for an Expo/React Native app, writing it into the real local metadata files zapp metadata plan/apply validate and push. Use when the user asks to write store listing copy, app description, keywords, release notes, or "What's New" text for iOS or Android.
+description: Generate App Store / Google Play store listing content for an Expo/React Native app, writing it into the real local metadata files that `zapp metadata plan` and `zapp metadata apply` validate and push. Use when the user asks to write store listing copy, app description, keywords, release notes, or "What's New" text for iOS or Android.
 compatibility: Requires `.publisher/app-facts.json` to exist (run `zapp discover` first if it doesn't) in the target Expo/React Native project's root. For screenshot headline/subheadline/badge copy specifically, use `store-screenshots` instead — this skill defers to it rather than duplicating its rules.
 ---
 
@@ -14,31 +14,48 @@ You (Claude) write the store listing text — title, subtitle, description, keyw
 4. **Respect each platform's real length limits** when writing, rather than relying on `zapp metadata plan` to catch an oversized value after the fact.
 5. **Keep copy store-compliant**: no unsupported superlatives, no legal/medical/financial claims you can't back with evidence.
 
-## iOS: `store/ios/metadata/<locale>/{app-info.json,version-info.json}`
+## iOS canonical metadata tree
 
-One subdirectory per locale (e.g. `en-US`, `fr-FR`). Two files per locale, matching `schemas/app-info.schema.json` and `schemas/version-info.schema.json` exactly — no other fields:
+Write iOS metadata into the real canonical layout:
 
-**`app-info.json`** (persists across versions — name/subtitle/privacy policy):
+```text
+store/ios/metadata/
+├── app-info/<locale>.json
+└── version/<versionString>/<locale>.json
+```
+
+Examples:
+
+- `store/ios/metadata/app-info/en-US.json`
+- `store/ios/metadata/version/1.0.0/en-US.json`
+
+Each file is one JSON object matching the corresponding schema exactly.
+
+**`app-info/<locale>.json`** (persists across versions — app name/subtitle/privacy policy fields):
 ```json
 {
   "name": "App name",
   "subtitle": "Short tagline",
-  "privacyPolicyUrl": "https://example.com/privacy"
+  "privacyPolicyUrl": "https://example.com/privacy",
+  "privacyChoicesUrl": "https://example.com/privacy-choices",
+  "privacyPolicyText": "Privacy policy summary text if the app uses it"
 }
 ```
 - `name`: **max 30 characters** (real ASC limit).
 - `subtitle`: **max 30 characters** (real ASC limit).
-- `privacyPolicyUrl`: a real URL — only include it if the project actually has a privacy policy page; don't fabricate one.
+- `privacyPolicyUrl`: a real URL.
+- `privacyChoicesUrl`: a real URL when the project has a distinct privacy choices page.
+- `privacyPolicyText`: plain text only if the app really uses an inline policy field; do not invent one.
 
-**`version-info.json`** (per-version — description/keywords/what's new):
+**`version/<versionString>/<locale>.json`** (per-version — description/keywords/what's new):
 ```json
 {
-  "whatsNew": "Release notes for this version",
   "description": "Full app description",
   "keywords": "keyword1,keyword2,keyword3",
   "marketingUrl": "https://example.com",
   "supportUrl": "https://example.com/support",
-  "promotionalText": "Short promotional blurb, can change without a new version"
+  "promotionalText": "Short promotional blurb, can change without a new version",
+  "whatsNew": "Release notes for this version"
 }
 ```
 All six fields are optional — only write the ones you have real content for. `keywords` is comma-separated, no spaces needed around commas.
@@ -62,14 +79,24 @@ Write each field's content as the entire contents of its own file — no JSON wr
 Read `.publisher/app-facts.json`. Note every capability with real evidence (`installed`/`imported`/`configured`/`used: true`) — this is the only set of features you're allowed to write copy about. If the app's core purpose or a specific feature isn't clear from the facts file, use `skills/app-analysis` to dig deeper before writing anything — don't fill the gap with a plausible-sounding guess.
 
 ### 2. Write per-locale content
-For each locale the project targets, write the iOS and/or Android files per the formats above, grounded in what you just read. Vary tone/length appropriately per field (a `subtitle`/`title` is a few words; a `description`/`full_description` can be a few paragraphs) but keep every claim traceable to real evidence.
+For each locale the project targets, write the iOS and/or Android files per the formats above, grounded in what you just read. For iOS, write app-level fields into `app-info/<locale>.json` and version-level fields into `version/<versionString>/<locale>.json`. Keep every claim traceable to real evidence.
 
 ### 3. Plan and apply
 ```bash
 zapp metadata plan
 zapp metadata apply --confirm
 ```
-`zapp metadata plan` validates both platforms' local files (iOS structurally plus a live ASC category check if `categories.json` is present; Android via `gpc metadata validate`, entirely offline) before anything is pushed. Fix whatever it flags and re-run `plan` — don't skip straight to `apply --confirm`. `zapp metadata apply` (without `--confirm`) previews what would happen; `--confirm` actually pushes to App Store Connect / Play Console.
+`zapp metadata plan` validates both platforms' local files before anything is pushed. For iOS it delegates to the real ASC metadata validator against the canonical tree, and it still validates categories and age rating separately. Fix whatever it flags and re-run `plan` before `apply --confirm`. `zapp metadata apply` without `--confirm` previews the push; `--confirm` actually pushes to App Store Connect / Play Console.
+
+If the user is also preparing an iOS local native upload, the relevant build commands are:
+
+```bash
+zapp build --platform ios --mode app-store
+zapp build --platform ios --mode app-store --verbose
+zapp build --platform ios --mode app-store --ipa ./MyApp.ipa --upload-only --confirm
+```
+
+Current iOS app-store limitation: `zapp submit --platform ios --mode app-store` is explicit but not fully implemented yet, so do not promise an attach-only submit flow unless the code has been extended further.
 
 ### 4. Report the result
 Tell the user which locales/fields were written, and point out anything you couldn't fill in confidently (e.g. no evidenced capability to justify a claim they might expect) rather than silently leaving it blank without explanation.
