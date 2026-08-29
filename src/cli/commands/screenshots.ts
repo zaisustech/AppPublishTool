@@ -5,6 +5,7 @@ import { planScreenshots } from "../../screenshots/planning.js";
 import { renderManifest, RenderTelemetry } from "../../screenshots/renderer/index.js";
 import { validateScreenshots } from "../../screenshots/validation.js";
 import { validateManifestSchema, validateManifestSources } from "../../screenshots/manifestValidation.js";
+import { compressScreenshot, type CompressResult } from "../../screenshots/compress.js";
 import { ScreenshotManifest, DEVICE_SIZES, DEFAULT_DEVICE, type DeviceSize } from "../../screenshots/types.js";
 import { manifestPath } from "../../screenshots/paths.js";
 import { readAppFacts } from "../../state/appFacts.js";
@@ -130,7 +131,9 @@ export async function runRenderCommand(
   cwd: string,
   outputDirOverride?: string,
   rawDirOverride?: string,
-  device?: "6.5" | "ipad"
+  device?: "6.5" | "ipad",
+  compress?: boolean,
+  maxBytes?: number
 ): Promise<number> {
   const manifest = await readJson<ScreenshotManifest>(manifestPath(cwd));
   if (!manifest) {
@@ -168,6 +171,25 @@ export async function runRenderCommand(
   });
 
   await cleanupStaleOutputs(outputDir, new Set(outcome.rendered.map((r) => r.outputPath)));
+
+  // Compress screenshots if requested
+  if (compress && outcome.rendered.length > 0) {
+    console.log("\nCompressing screenshots...");
+    for (const r of outcome.rendered) {
+      const pngPath = r.outputPath;
+      const jpgPath = pngPath.replace(/\.png$/, ".jpg");
+      const result = await compressScreenshot(pngPath, jpgPath, { maxBytes });
+      const sizeMB = (result.outputSize / (1024 * 1024)).toFixed(2);
+      const inputMB = (result.inputSize / (1024 * 1024)).toFixed(2);
+      if (result.compressed) {
+        console.log(`  ✓ ${path.basename(jpgPath)}: ${inputMB}MB → ${sizeMB}MB (q${result.quality})`);
+        // Remove original PNG, keep compressed JPG
+        await fs.unlink(pngPath).catch(() => {});
+      } else {
+        console.log(`  ${path.basename(pngPath)}: ${inputMB}MB (already under limit)`);
+      }
+    }
+  }
 
   const renderedByScreen = new Map<ScreenshotManifest["screens"][number], RenderTelemetry>(
     outcome.rendered.map((r) => [r.screen, r])
@@ -270,17 +292,26 @@ export async function runUploadCommand(
 
   const outputDir = resolveScreenshotsOutputDir(cwd, await readConfig(cwd));
 
-  // Collect rendered screenshots
+  // Collect rendered screenshots (check .png first, then .jpg for compressed)
   const renderedScreens: Array<{ file: string; screen: ScreenshotManifest["screens"][number] }> = [];
   for (const screen of manifest.screens) {
     if (!screen.rendered) continue;
-    const filePath = path.resolve(cwd, screen.rendered.path);
+    const pngPath = path.resolve(cwd, screen.rendered.path);
+    const jpgPath = pngPath.replace(/\.png$/, ".jpg");
+    let filePath = pngPath;
     try {
       await fs.access(filePath);
-      renderedScreens.push({ file: filePath, screen });
     } catch {
-      console.error(`  ✗ Rendered file not found: ${screen.rendered.path}`);
+      // Try .jpg fallback (compressed output)
+      try {
+        await fs.access(jpgPath);
+        filePath = jpgPath;
+      } catch {
+        console.error(`  ✗ Rendered file not found: ${screen.rendered.path}`);
+        continue;
+      }
     }
+    renderedScreens.push({ file: filePath, screen });
   }
 
   if (renderedScreens.length === 0) {
@@ -315,15 +346,26 @@ export async function runUploadCommand(
         // Auto-detect device type from rendered dimensions if not specified
         let iosDeviceType = deviceType;
         if (!iosDeviceType && renderedScreens.length > 0) {
-          const pngInfo = await readPngInfo(renderedScreens[0].file);
-          if (pngInfo.isPng) {
-            if (pngInfo.width === 2048 && pngInfo.height === 2732) {
-              iosDeviceType = "IPAD_PRO_3GEN_129";
-            } else if (pngInfo.width === 1242 && pngInfo.height === 2688) {
-              iosDeviceType = "IPHONE_65";
-            } else {
-              iosDeviceType = "IPHONE_65"; // fallback
-            }
+          const filePath = renderedScreens[0].file;
+          let width = 0;
+          let height = 0;
+          if (filePath.endsWith(".png")) {
+            const pngInfo = await readPngInfo(filePath);
+            width = pngInfo.width ?? 0;
+            height = pngInfo.height ?? 0;
+          } else {
+            // For JPG, use sharp to get dimensions
+            const { default: sharp } = await import("sharp");
+            const meta = await sharp(filePath).metadata();
+            width = meta.width ?? 0;
+            height = meta.height ?? 0;
+          }
+          if (width === 2048 && height === 2732) {
+            iosDeviceType = "IPAD_PRO_3GEN_129";
+          } else if (width === 1242 && height === 2688) {
+            iosDeviceType = "IPHONE_65";
+          } else {
+            iosDeviceType = "IPHONE_65"; // fallback
           }
         }
         iosDeviceType = iosDeviceType || "IPHONE_65";

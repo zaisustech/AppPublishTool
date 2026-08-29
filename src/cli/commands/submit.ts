@@ -20,19 +20,28 @@ export async function runSubmitCommand(
     console.log(`Platform: ${platform === "ios" ? "iOS" : "Android"}`);
     console.log(`Mode: ${result.mode}`);
     console.log(`Profile: ${result.profile}`);
+    console.log(`Provider: ${result.authProvider}`);
+    if (result.track) {
+      console.log(`Track: ${result.track}`);
+    }
+    if (result.artifactPath) {
+      console.log(`Artifact: ${result.artifactPath}`);
+    }
     console.log(`Build ID: ${result.buildId ?? "not specified"}`);
     if (result.statusCode) {
       console.log(`Status code: ${result.statusCode}`);
     }
-    console.log(`EAS auth: ${result.authenticated ? "authenticated" : "not authenticated"}`);
+    console.log(`${result.authProvider} auth: ${result.authenticated ? "authenticated" : "not authenticated"}`);
     if (result.authDetail) {
       console.log(`  ${result.authDetail}`);
     }
     console.log();
 
-    if (result.submissionId) {
+    if (result.authProvider === "EAS" && result.submissionId) {
       console.log(`Submission started: ${result.submissionId}`);
       console.log(`  The submission is running in the cloud. Use \`zapp status\` to check progress.`);
+    } else if (result.authProvider === "GPC" && confirm && result.detail) {
+      console.log(result.detail);
     } else if (confirm && !result.authenticated) {
       console.log(`BLOCKED: ${result.detail}`);
     } else if (confirm && !result.buildId) {
@@ -46,6 +55,9 @@ export async function runSubmitCommand(
 
     if (result.statusCode) {
       return 1;
+    }
+    if (result.authProvider === "GPC") {
+      return result.authenticated && result.detail?.startsWith(confirm ? "Uploaded " : "Would upload") ? 0 : 1;
     }
     return confirm && result.submissionId ? 0 : (result.authenticated && result.buildId ? 0 : 1);
   } catch (err) {

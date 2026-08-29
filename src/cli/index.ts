@@ -244,14 +244,17 @@ export function buildCli(): Command {
       "write rendered PNGs here instead of the configured/default preview directory (one-off override, not persisted)"
     )
     .option("--device <size>", 'Target device: "6.5" or "ipad" (default: 6.5)', "6.5")
+    .option("--compress", "Compress screenshots to JPEG under max-size (default: 1.5MB)")
+    .option("--max-size <mb>", "Max file size in MB for --compress (default: 1.5)", "1.5")
     .option(...RAW_DIR_OPTION)
-    .action(async (opts: { outputDir?: string; rawDir?: string; device?: string }) => {
+    .action(async (opts: { outputDir?: string; rawDir?: string; device?: string; compress?: boolean; maxSize?: string }) => {
       if (opts.device && opts.device !== "6.5" && opts.device !== "ipad") {
         console.error(`Invalid --device "${opts.device}" — must be "6.5" or "ipad"`);
         process.exitCode = 1;
         return;
       }
-      process.exitCode = await runRenderCommand(process.cwd(), opts.outputDir, opts.rawDir, opts.device as "6.5" | "ipad");
+      const maxBytes = opts.maxSize ? parseFloat(opts.maxSize) * 1024 * 1024 : undefined;
+      process.exitCode = await runRenderCommand(process.cwd(), opts.outputDir, opts.rawDir, opts.device as "6.5" | "ipad", opts.compress, maxBytes);
     });
 
   screenshots

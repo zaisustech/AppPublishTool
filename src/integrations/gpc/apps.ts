@@ -46,6 +46,27 @@ export async function findGpcApp(
     };
   } catch (err) {
     const message = (err as Error).message ?? "";
+    if (message.includes("unknown command 'details'")) {
+      try {
+        const fallbackArgs = ["apps", "info", packageName];
+        const { stdout } = await executor("gpc", fallbackArgs, {});
+        const normalized = stdout.trim();
+        const appName = normalized.includes("\n") ? undefined : normalized;
+        return {
+          found: true,
+          packageName,
+          appName,
+          detail: `Found existing app: ${appName ?? packageName}`,
+        };
+      } catch (fallbackErr) {
+        const fallbackMessage = (fallbackErr as Error).message ?? "";
+        return {
+          found: false,
+          packageName,
+          detail: `Failed to query Play Console: ${fallbackMessage}`,
+        };
+      }
+    }
     // gpc typically exits non-zero when the app is not found
     if (
       message.includes("not found") ||

@@ -36,6 +36,22 @@ export async function checkGpcAuth(
 ): Promise<GpcAuthResult> {
   const keyPath = serviceAccountPath ?? process.env.GPC_SERVICE_ACCOUNT_KEY_PATH;
 
+  if (!keyPath && packageName) {
+    try {
+      await executor("gpc", ["apps", "info", packageName], {});
+      return {
+        authenticated: true,
+        detail: `gpc authenticated via active CLI profile (verified against ${packageName})`,
+      };
+    } catch (err) {
+      const message = (err as Error).message ?? "";
+      return {
+        authenticated: false,
+        detail: `GPC auth check failed: ${message || "no configured service-account path and active gpc profile lookup failed"}`,
+      };
+    }
+  }
+
   if (!keyPath) {
     return {
       authenticated: false,

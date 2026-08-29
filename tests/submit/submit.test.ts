@@ -3,11 +3,13 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { runSubmit } from "../../src/submit/index.js";
 import { writeEasState } from "../../src/state/easState.js";
+import { writeAppFacts } from "../../src/state/appFacts.js";
 import { useTempFixture } from "../helpers/tempFixture.js";
 
 const cleanupDirs: string[] = [];
 afterEach(async () => {
   await Promise.all(cleanupDirs.splice(0).map((dir) => fs.rm(dir, { recursive: true, force: true })));
+  delete process.env.ZAPP_HOME_DIR;
 });
 
 function createEasExecutor(authenticated: boolean) {
@@ -18,6 +20,44 @@ function createEasExecutor(authenticated: boolean) {
     executor.mockRejectedValue(new Error("not logged in")); // eas whoami
   }
   return executor;
+}
+
+async function writeVerifiedAndroidFacts(root: string, packageName = "com.example.app") {
+  await writeAppFacts(root, {
+    schemaVersion: 1,
+    project: { type: "expo", name: "fixture" },
+    platforms: {
+      android: {
+        enabled: true,
+        packageName: {
+          value: packageName,
+          status: "VERIFIED",
+          evidence: [{ source: "resolved-expo-config", detail: "fixture" }],
+        },
+      },
+      ios: {
+        enabled: true,
+        bundleIdentifier: {
+          value: "com.example.ios",
+          status: "VERIFIED",
+          evidence: [{ source: "resolved-expo-config", detail: "fixture" }],
+        },
+      },
+    },
+    capabilities: [],
+    privacy: {},
+    analysis: { understandingScore: 100 },
+    blockers: [],
+    conflicts: [],
+    storeResources: [],
+  });
+}
+
+async function writeAndroidAab(root: string) {
+  const aabPath = path.join(root, "android", "app", "build", "outputs", "bundle", "release", "app-release.aab");
+  await fs.mkdir(path.dirname(aabPath), { recursive: true });
+  await fs.writeFile(aabPath, "fake aab");
+  return aabPath;
 }
 
 describe("zapp submit", () => {
@@ -87,44 +127,62 @@ describe("zapp submit", () => {
     expect(result.buildId).toBe("explicit-build");
   });
 
-  it("--confirm submits android build and persists submission ID in android section", async () => {
+  it("dry-run resolves android local AAB and gpc auth state", async () => {
     const root = await useTempFixture("capability-fixture");
     cleanupDirs.push(root);
-    await writeEasState(root, { android: { lastBuildId: "build-android-123" } });
-    const easExecutor = vi.fn()
-      .mockResolvedValueOnce({ stdout: "" })  // eas --version
-      .mockResolvedValueOnce({ stdout: "user@example.com" })  // eas whoami
-      .mockResolvedValueOnce({ stdout: JSON.stringify({ id: "sub-android-456", status: "in-queue" }) });  // eas submit
+    process.env.ZAPP_HOME_DIR = root;
+    await writeVerifiedAndroidFacts(root, "com.example.app");
+    const aabPath = await writeAndroidAab(root);
+    await fs.mkdir(path.join(root, ".zapp"), { recursive: true });
+    await fs.writeFile(path.join(root, ".zapp", "credentials.json"), JSON.stringify({
+      android: { serviceAccountPath: "/tmp/service-account.json" },
+    }));
+    const gpcExecutor = vi.fn()
+      .mockResolvedValueOnce({ stdout: "" }) // gpc --version
+      .mockResolvedValueOnce({ stdout: "" }) // gpc apps details auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ title: "Example App" }) }); // gpc apps details lookup
 
-    const result = await runSubmit({ root, buildId: "build-android-123", profile: "production", platform: "android", confirm: true, easExecutor });
+    const result = await runSubmit({ root, profile: "production", platform: "android", confirm: false, gpcExecutor });
+    expect(result.dryRun).toBe(true);
+    expect(result.mode).toBe("google-play");
+    expect(result.track).toBe("production");
+    expect(result.artifactPath).toBe(aabPath);
+    expect(result.authenticated).toBe(true);
+    expect(result.authProvider).toBe("GPC");
+    expect(result.detail).toContain("Would upload");
+  });
+
+  it("--confirm uploads android AAB through gpc", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    process.env.ZAPP_HOME_DIR = root;
+    await writeVerifiedAndroidFacts(root, "com.example.app");
+    await writeAndroidAab(root);
+    await fs.mkdir(path.join(root, ".zapp"), { recursive: true });
+    await fs.writeFile(path.join(root, ".zapp", "credentials.json"), JSON.stringify({
+      android: { serviceAccountPath: "/tmp/service-account.json" },
+    }));
+    const gpcExecutor = vi.fn()
+      .mockResolvedValueOnce({ stdout: "" }) // gpc --version
+      .mockResolvedValueOnce({ stdout: "" }) // gpc apps details auth check
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ title: "Example App" }) }) // gpc apps details lookup
+      .mockResolvedValueOnce({ stdout: JSON.stringify({ versionCode: 42 }) }); // gpc releases upload
+
+    const result = await runSubmit({ root, profile: "production", platform: "android", confirm: true, gpcExecutor });
     expect(result.dryRun).toBe(false);
-    expect(result.submissionId).toBe("sub-android-456");
-
-    // Verify eas-state.json was written to android section
-    const statePath = path.join(root, ".publisher", "eas-state.json");
-    const state = JSON.parse(await fs.readFile(statePath, "utf8"));
-    expect(state.android?.lastSubmissionId).toBe("sub-android-456");
-    expect(state.ios?.lastSubmissionId).toBeUndefined();
+    expect(result.authProvider).toBe("GPC");
+    expect(result.track).toBe("production");
+    expect(result.submissionId).toBe("42");
+    expect(result.detail).toContain("version code 42");
   });
 
-  it("resolves android build ID from state when not specified", async () => {
+  it("blocks android submit when the local release AAB is missing", async () => {
     const root = await useTempFixture("capability-fixture");
     cleanupDirs.push(root);
-    await writeEasState(root, { android: { lastBuildId: "build-from-state" } });
-    const easExecutor = createEasExecutor(true);
+    await writeVerifiedAndroidFacts(root, "com.example.app");
 
-    const result = await runSubmit({ root, profile: "production", platform: "android", confirm: false, easExecutor });
-    expect(result.buildId).toBe("build-from-state");
-  });
-
-  it("does not resolve ios build ID when platform is android", async () => {
-    const root = await useTempFixture("capability-fixture");
-    cleanupDirs.push(root);
-    await writeEasState(root, { ios: { lastBuildId: "ios-only-build" } });
-    const easExecutor = createEasExecutor(true);
-
-    const result = await runSubmit({ root, profile: "production", platform: "android", confirm: false, easExecutor });
-    expect(result.buildId).toBeUndefined();
+    const result = await runSubmit({ root, profile: "production", platform: "android", confirm: false, gpcExecutor: vi.fn() });
+    expect(result.detail).toContain("No release AAB found");
   });
 
   it("app-store mode returns an explicit unsupported submit status for iOS", async () => {
