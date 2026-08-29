@@ -21,17 +21,17 @@ body { font-family: Inter, Arial, Helvetica, sans-serif; }
 
 .stage {
   width: 100%;
+  height: 100vh;
   display: flex;
   justify-content: center;
   overflow: hidden;
   background: transparent;
 }
 
-/* Responsive wrapper reserves exactly the visible scaled height.
-   No transform/margin hack, therefore no grey footer. */
+/* Responsive wrapper reserves exactly the visible scaled height. */
 .scaler {
   width: min(100vw, var(--canvas-w));
-  aspect-ratio: 1290 / 2796;
+  height: 100vh;
   position: relative;
   overflow: hidden;
   background: #f8f4ee;
@@ -39,11 +39,9 @@ body { font-family: Inter, Arial, Helvetica, sans-serif; }
 
 .poster {
   position: absolute;
-  inset: 0 auto auto 50%;
-  width: var(--canvas-w);
-  height: var(--canvas-h);
-  transform-origin: top center;
-  transform: translateX(-50%) scale(var(--scale));
+  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   background:
     radial-gradient(ellipse 65% 32% at 0% 0%, rgba(227, 158, 91, .23), transparent 68%),
@@ -54,20 +52,20 @@ body { font-family: Inter, Arial, Helvetica, sans-serif; }
 /* MARKETING AREA */
 .copy {
   position: absolute;
-  top: 175px;
-  left: 90px;
-  width: 1110px;
+  top: 6.27%;
+  left: 6.92%;
+  width: 86.1%;
   text-align: center;
   z-index: 10;
 }
 .badge {
   display: inline-block;
-  margin: 0 0 42px;
-  padding: 13px 30px;
+  margin: 0 0 3.01%;
+  padding: 1.5% 2.3%;
   border-radius: 999px;
   background: #f8eadc;
   color: #b75b16;
-  font-size: 28px;
+  font-size: 1.08vw;
   font-weight: 800;
   line-height: 30px;
   letter-spacing: .035em;
@@ -75,32 +73,29 @@ body { font-family: Inter, Arial, Helvetica, sans-serif; }
 h1 {
   margin: 0;
   color: #2a211d;
-  font-size: 100px;
+  font-size: 3.57vw;
   line-height: 1.06;
   letter-spacing: -.065em;
   font-weight: 900;
 }
 .accent { color: #bf621e; }
 .subtitle {
-  margin: 54px auto 0;
-  max-width: 1000px;
+  margin: 3.87% auto 0;
+  max-width: 77.2%;
   color: #3d3029;
-  font-size: 40px;
+  font-size: 1.43vw;
   line-height: 1.38;
   font-weight: 600;
   letter-spacing: -.025em;
 }
 
-/* DEVICE: starts well below text, so it cannot overlap the title */
+/* DEVICE: starts well below text */
 .device-anchor {
   position: absolute;
-  /* top + height must not exceed --canvas-h (2796px) — .poster clips overflow,
-     so anything past the canvas bottom is silently cut off, not just hidden. */
-  top: 788px;
+  top: 28.25%;
   left: 50%;
-  /* 6.9-inch iPhone screenshot geometry: 1290 × 2796 = 0.461373 */
-  width: 950px;
-  height: 2008px;
+  width: 73.8%;
+  height: auto;
   aspect-ratio: 950 / 2008;
   transform: translateX(-50%);
   z-index: 2;
@@ -114,22 +109,22 @@ h1 {
 .phone-frame {
   position: absolute;
   inset: 0;
-  padding: 22px;
+  padding: 1.68%;
   overflow: visible;
-  border-radius: 148px;
+  border-radius: 11.43%;
   background: linear-gradient(100deg,
     #d8c5a6 0%, #f8edda 2.5%, #171615 6%,
     #050505 94%, #e3cfaf 100%);
-  box-shadow: 0 58px 120px rgba(78, 52, 33, .22);
+  box-shadow: 0 4.48% 9.27% rgba(78, 52, 33, .22);
 }
 .screen-clip {
   position: absolute;
-  top: 22px;
-  left: 22px;
-  width: 906px;
-  height: 1964px;
+  top: 1.68%;
+  left: 1.68%;
+  width: 96.6%;
+  height: 96.6%;
   overflow: hidden;
-  border-radius: 126px;
+  border-radius: 9.73%;
   background: #f7f5f2;
 }
 
@@ -162,10 +157,10 @@ h1 {
 /* OPTIONAL STATUS BAR */
 .statusbar {
   position: absolute;
-  top: 48px;
-  left: 78px;
-  right: 78px;
-  height: 60px;
+  top: 3.51%;
+  left: 5.74%;
+  right: 5.74%;
+  height: 4.35%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -174,36 +169,36 @@ h1 {
   pointer-events: none;
 }
 .time {
-  font-size: 35px;
+  font-size: 1.25vw;
   font-weight: 800;
   letter-spacing: -.03em;
 }
 .status-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 1.39%;
 }
 .signal {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
-  height: 30px;
+  gap: 0.31%;
+  height: 2.18%;
 }
 .signal i {
   display: block;
-  width: 7px;
+  width: 0.54%;
   background: currentColor;
   border-radius: 2px;
 }
-.signal i:nth-child(1) { height: 9px; }
-.signal i:nth-child(2) { height: 15px; }
-.signal i:nth-child(3) { height: 22px; }
-.signal i:nth-child(4) { height: 29px; }
+.signal i:nth-child(1) { height: 30%; }
+.signal i:nth-child(2) { height: 50%; }
+.signal i:nth-child(3) { height: 73%; }
+.signal i:nth-child(4) { height: 97%; }
 .battery {
   position: relative;
-  width: 52px;
-  height: 25px;
-  border: 4px solid currentColor;
+  width: 4.02%;
+  height: 1.83%;
+  border: 0.31vw solid currentColor;
   border-radius: 7px;
 }
 .battery::after {
@@ -225,10 +220,10 @@ h1 {
 }
 .dynamic-island {
   position: absolute;
-  top: 30px;
+  top: 2.28%;
   left: 50%;
-  width: 290px;
-  height: 64px;
+  width: 22.42%;
+  height: 4.63%;
   transform: translateX(-50%);
   border-radius: 999px;
   background: #050505;
@@ -240,28 +235,26 @@ h1 {
 .phone-frame::after {
   content: "";
   position: absolute;
-  width: 7px;
+  width: 0.54%;
   background: #b9aa93;
   border-radius: 5px;
   z-index: -1;
 }
 .phone-frame::before {
-  left: -7px;
-  top: 466px;
-  height: 112px;
-  box-shadow: 0 145px 0 #b9aa93, 0 290px 0 #b9aa93;
+  left: -0.54%;
+  top: 23.2%;
+  height: 8.65%;
+  box-shadow: 0 11.2% 0 #b9aa93, 0 22.4% 0 #b9aa93;
 }
 .phone-frame::after {
-  right: -7px;
-  top: 725px;
-  height: 190px;
+  right: -0.54%;
+  top: 36.1%;
+  height: 14.67%;
 }
 
 /* Export always uses the exact native canvas */
 @media print {
-  html, body { width: 1290px; height: 2796px; }
-  .stage, .scaler { width: 1290px; height: 2796px; aspect-ratio: auto; }
-  .poster { transform: translateX(-50%); }
+  .stage, .scaler { width: 100vw; height: 100vh; }
 }
 </style>
 </head>

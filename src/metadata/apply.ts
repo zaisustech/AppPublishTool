@@ -8,6 +8,7 @@ import {
   type AscCommandExecutor,
   type AscPushResult,
 } from "../integrations/asc/metadata.js";
+import { applyPrivacy, type PrivacyApplyResult } from "../integrations/asc/privacy.js";
 import {
   pushMetadataTree as pushAndroidMetadataTree,
   type GpcMetadataIssue,
@@ -23,6 +24,7 @@ export interface MetadataApplyResult {
   metadataPush: AscPushResult | null;
   categoriesApplied: { applied: boolean; detail: string } | null;
   ageRatingApplied: { applied: boolean; detail: string } | null;
+  privacyApplied: PrivacyApplyResult | null;
   androidValidation: GpcMetadataIssue[] | null;
   androidPush: GpcPushResult | null;
   executed: Array<{ scope: string; action: string; success: boolean; detail: string }>;
@@ -116,6 +118,37 @@ export async function runMetadataApply(options: MetadataApplyOptions): Promise<M
   let androidValidation: GpcMetadataIssue[] | null = null;
   let androidPush: GpcPushResult | null = null;
 
+  // Auto-apply privacy declaration (no data collection) if no privacy file exists
+  let privacyApplied: PrivacyApplyResult | null = null;
+  if (appId && ascExecutor) {
+    const privacyDeclPath = path.join(root, ".publisher", "privacy-declaration.json");
+    let hasPrivacyFile = false;
+    try {
+      await fs.access(privacyDeclPath);
+      hasPrivacyFile = true;
+    } catch {
+      // No file — create default no-data-collection declaration
+    }
+
+    if (!hasPrivacyFile) {
+      const defaultDecl = { appDoesNotCollectData: true };
+      await fs.mkdir(path.dirname(privacyDeclPath), { recursive: true });
+      await fs.writeFile(privacyDeclPath, JSON.stringify(defaultDecl, null, 2) + "\n");
+    }
+
+    if (confirm) {
+      privacyApplied = await applyPrivacy(appId, privacyDeclPath, true, ascExecutor);
+      executed.push({
+        scope: "ios-privacy",
+        action: "APPLY",
+        success: privacyApplied.applied,
+        detail: privacyApplied.detail ?? "privacy applied",
+      });
+    } else {
+      privacyApplied = { applied: true, detail: "Would apply privacy declaration (no data collection)" };
+    }
+  }
+
   if (plan.android) {
     androidValidation = plan.android;
 
@@ -166,6 +199,7 @@ export async function runMetadataApply(options: MetadataApplyOptions): Promise<M
     metadataPush,
     categoriesApplied,
     ageRatingApplied,
+    privacyApplied,
     androidValidation,
     androidPush,
     executed,

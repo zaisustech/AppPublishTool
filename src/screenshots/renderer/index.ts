@@ -2,7 +2,7 @@ import path from "node:path";
 import { promises as fs } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, Browser } from "playwright";
-import { resolveScreenTemplate, ScreenEntry, ScreenshotManifest } from "../types.js";
+import { resolveScreenTemplate, ScreenEntry, ScreenshotManifest, DEVICE_SIZES, type DeviceSize } from "../types.js";
 import { screenshotFilename } from "../slug.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -37,6 +37,8 @@ export interface RenderOptions {
   outputDir: string;
   /** Resolves a manifest screen's `source` to an absolute path of the real captured screenshot. */
   resolveScreenshotPath: (source: string) => string;
+  /** Target device size for App Store screenshots. Overrides template canvas dimensions. */
+  device?: DeviceSize;
   /** Injected for tests; defaults to a real headless Chromium instance. */
   launchBrowser?: () => Promise<Browser>;
 }
@@ -76,6 +78,9 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
   // process yet to leak.
   await fs.mkdir(options.outputDir, { recursive: true });
 
+  // Resolve target device dimensions — overrides template canvas for iPhone templates
+  const deviceDims = options.device ? DEVICE_SIZES[options.device] : undefined;
+
   const launch = options.launchBrowser ?? (() => chromium.launch());
   const browser = await launch();
   const rendered: RenderTelemetry[] = [];
@@ -108,8 +113,13 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
         continue;
       }
 
+      // Use device dimensions for iPhone templates, template dimensions for others
+      const isIphone = template.id === "bold-hero" || template.id === "clean-minimal";
+      const canvasWidth = deviceDims && isIphone ? deviceDims.width : template.canvasWidth;
+      const canvasHeight = deviceDims && isIphone ? deviceDims.height : template.canvasHeight;
+
       const page = await browser.newPage({
-        viewport: { width: template.canvasWidth, height: template.canvasHeight },
+        viewport: { width: canvasWidth, height: canvasHeight },
       });
 
       try {

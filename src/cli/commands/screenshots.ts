@@ -5,10 +5,13 @@ import { planScreenshots } from "../../screenshots/planning.js";
 import { renderManifest, RenderTelemetry } from "../../screenshots/renderer/index.js";
 import { validateScreenshots } from "../../screenshots/validation.js";
 import { validateManifestSchema, validateManifestSources } from "../../screenshots/manifestValidation.js";
-import { ScreenshotManifest } from "../../screenshots/types.js";
+import { ScreenshotManifest, DEVICE_SIZES, DEFAULT_DEVICE, type DeviceSize } from "../../screenshots/types.js";
 import { manifestPath } from "../../screenshots/paths.js";
 import { readAppFacts } from "../../state/appFacts.js";
 import { readConfig, resolveScreenshotsOutputDir, resolveScreenshotsRawDir } from "../../state/config.js";
+import { findAscApp, uploadAscScreenshots, type AscCommandExecutor } from "../../integrations/asc/index.js";
+import { findGpcApp, syncScreenshots, type GpcCommandExecutor } from "../../integrations/gpc/index.js";
+import { readPngInfo } from "../../screenshots/pngInfo.js";
 
 async function readJson<T>(filePath: string): Promise<T | null> {
   try {
@@ -126,7 +129,8 @@ async function cleanupStaleOutputs(outputDir: string, keepAbsolutePaths: Set<str
 export async function runRenderCommand(
   cwd: string,
   outputDirOverride?: string,
-  rawDirOverride?: string
+  rawDirOverride?: string,
+  device?: DeviceSize
 ): Promise<number> {
   const manifest = await readJson<ScreenshotManifest>(manifestPath(cwd));
   if (!manifest) {
@@ -153,10 +157,14 @@ export async function runRenderCommand(
     ? path.resolve(cwd, outputDirOverride)
     : resolveScreenshotsOutputDir(cwd, await readConfig(cwd));
 
+  const dims = device ? DEVICE_SIZES[device] : DEVICE_SIZES[DEFAULT_DEVICE];
+  console.log(`Device: ${device ?? DEFAULT_DEVICE}" (${dims.width}x${dims.height})`);
+
   const outcome = await renderManifest({
     manifest,
     outputDir,
     resolveScreenshotPath: (source) => path.join(rawDir, source),
+    device: device ?? DEFAULT_DEVICE,
   });
 
   await cleanupStaleOutputs(outputDir, new Set(outcome.rendered.map((r) => r.outputPath)));
@@ -233,4 +241,239 @@ export async function runValidateCommand(cwd: string): Promise<number> {
 
   console.log(report.valid ? "Validation passed." : "Validation FAILED — this blocks downstream use.");
   return report.valid ? 0 : 1;
+}
+
+export async function runUploadCommand(
+  cwd: string,
+  platform: "ios" | "android" | "both",
+  version?: string,
+  deviceType?: string,
+  confirm?: boolean,
+  dryRun?: boolean,
+  replace?: boolean,
+  skipExisting?: boolean,
+  lang?: string,
+  ascExecutor?: AscCommandExecutor,
+  gpcExecutor?: GpcCommandExecutor
+): Promise<number> {
+  const manifest = await readJson<ScreenshotManifest>(manifestPath(cwd));
+  if (!manifest) {
+    console.error(`No manifest found at ${manifestPath(cwd)}. Run \`zapp screenshots render\` first.`);
+    return 1;
+  }
+
+  const facts = await readAppFacts(cwd);
+  if (!facts) {
+    console.error("No .publisher/app-facts.json found. Run `zapp discover` first.");
+    return 1;
+  }
+
+  const outputDir = resolveScreenshotsOutputDir(cwd, await readConfig(cwd));
+
+  // Collect rendered screenshots
+  const renderedScreens: Array<{ file: string; screen: ScreenshotManifest["screens"][number] }> = [];
+  for (const screen of manifest.screens) {
+    if (!screen.rendered) continue;
+    const filePath = path.resolve(cwd, screen.rendered.path);
+    try {
+      await fs.access(filePath);
+      renderedScreens.push({ file: filePath, screen });
+    } catch {
+      console.error(`  ✗ Rendered file not found: ${screen.rendered.path}`);
+    }
+  }
+
+  if (renderedScreens.length === 0) {
+    console.error("No rendered screenshots found. Run `zapp screenshots render` first.");
+    return 1;
+  }
+
+  console.log(`Found ${renderedScreens.length} rendered screenshot(s) to upload.\n`);
+
+  let exitCode = 0;
+
+  // iOS upload
+  if (platform === "ios" || platform === "both") {
+    console.log("=== iOS (App Store Connect) ===\n");
+
+    const iosBundleId = facts.platforms.ios?.bundleIdentifier?.value;
+    if (!iosBundleId) {
+      console.error("  ✗ No iOS bundle identifier found in app facts");
+      exitCode = 1;
+    } else if (facts.platforms.ios?.bundleIdentifier?.status !== "VERIFIED") {
+      console.error(`  ✗ iOS bundle identifier status is ${facts.platforms.ios?.bundleIdentifier?.status}, must be VERIFIED`);
+      exitCode = 1;
+    } else {
+      // Find the ASC app
+      const appResult = await findAscApp(iosBundleId, facts.platforms.ios.bundleIdentifier.status, ascExecutor);
+      if (!appResult.found) {
+        console.error(`  ✗ ${appResult.detail}`);
+        exitCode = 1;
+      } else {
+        console.log(`  App: ${appResult.appName} (${appResult.appId})`);
+
+        // Auto-detect device type from rendered dimensions if not specified
+        let iosDeviceType = deviceType;
+        if (!iosDeviceType && renderedScreens.length > 0) {
+          const pngInfo = await readPngInfo(renderedScreens[0].file);
+          if (pngInfo.isPng) {
+            if (pngInfo.width === 1290 && pngInfo.height === 2796) {
+              iosDeviceType = "IPHONE_69";
+            } else if (pngInfo.width === 1242 && pngInfo.height === 2688) {
+              iosDeviceType = "IPHONE_65";
+            } else {
+              iosDeviceType = "IPHONE_69"; // fallback
+            }
+          }
+        }
+        iosDeviceType = iosDeviceType || "IPHONE_69";
+
+        if (!version) {
+          // Try to find the editable version
+          console.log("  ⚠ No version specified. Use --version to specify a version string.");
+          exitCode = 1;
+        } else {
+          console.log(`  Version: ${version}`);
+          console.log(`  Device type: ${iosDeviceType}`);
+          console.log(`  Rendered screenshots directory: ${outputDir}`);
+
+          if (dryRun) {
+            console.log("\n  [DRY RUN] Would upload:");
+            for (const { file } of renderedScreens) {
+              console.log(`    ${path.relative(cwd, file)}`);
+            }
+          } else {
+            console.log("\n  Uploading...");
+
+            // asc screenshots upload with --app --version expects locale subdirectories
+            // Create a temporary locale directory structure if needed
+            const localeDir = path.join(outputDir, "en-US");
+            let needsCleanup = false;
+
+            // Check if locale directories already exist
+            try {
+              const entries = await fs.readdir(outputDir);
+              const hasLocaleDirs = entries.some(async (entry) => {
+                const stat = await fs.stat(path.join(outputDir, entry));
+                return stat.isDirectory() && entry.match(/^[a-z]{2}(-[A-Z]{2})?$/);
+              });
+
+              if (!hasLocaleDirs) {
+                // Create temporary locale directory and move files
+                await fs.mkdir(localeDir, { recursive: true });
+                for (const { file } of renderedScreens) {
+                  const fileName = path.basename(file);
+                  const destPath = path.join(localeDir, fileName);
+                  await fs.copyFile(file, destPath);
+                }
+                needsCleanup = true;
+              }
+            } catch {
+              // Directory doesn't exist or can't be read
+            }
+
+            try {
+              const result = await uploadAscScreenshots({
+                appId: appResult.appId,
+                version,
+                path: outputDir,
+                deviceType: iosDeviceType,
+                confirm,
+                replace,
+                skipExisting,
+                dryRun,
+              }, ascExecutor);
+
+              if (result.uploaded) {
+                console.log(`  ✓ ${result.detail}`);
+                if (result.uploadedCount !== undefined) {
+                  console.log(`    Uploaded: ${result.uploadedCount} screenshot(s)`);
+                }
+                if (result.skippedCount !== undefined && result.skippedCount > 0) {
+                  console.log(`    Skipped: ${result.skippedCount} screenshot(s)`);
+                }
+              } else {
+                console.error(`  ✗ ${result.detail}`);
+                exitCode = 1;
+              }
+            } finally {
+              // Clean up temporary locale directory if we created it
+              if (needsCleanup) {
+                try {
+                  await fs.rm(localeDir, { recursive: true, force: true });
+                } catch {
+                  // Ignore cleanup errors
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    console.log();
+  }
+
+  // Android upload
+  if (platform === "android" || platform === "both") {
+    console.log("=== Android (Google Play) ===\n");
+
+    const androidPackageName = facts.platforms.android?.packageName?.value;
+    if (!androidPackageName) {
+      console.error("  ✗ No Android package name found in app facts");
+      exitCode = 1;
+    } else if (facts.platforms.android?.packageName?.status !== "VERIFIED") {
+      console.error(`  ✗ Android package name status is ${facts.platforms.android?.packageName?.status}, must be VERIFIED`);
+      exitCode = 1;
+    } else {
+      console.log(`  Package: ${androidPackageName}`);
+      console.log(`  Rendered screenshots directory: ${outputDir}`);
+
+      // For Android, we need to organize screenshots by type
+      // Google Play expects screenshots in a specific directory structure
+      const androidLang = lang || "en-US";
+      const androidType = "phoneScreenshots"; // Default type
+
+      console.log(`  Language: ${androidLang}`);
+      console.log(`  Type: ${androidType}`);
+
+      if (dryRun) {
+        console.log("\n  [DRY RUN] Would sync:");
+        for (const { file } of renderedScreens) {
+          console.log(`    ${path.relative(cwd, file)}`);
+        }
+      } else {
+        console.log("\n  Syncing...");
+        const result = await syncScreenshots({
+          packageName: androidPackageName,
+          dir: outputDir,
+          lang: androidLang,
+          type: androidType,
+          delete: replace,
+          dryRun,
+        }, gpcExecutor);
+
+        if (result.synced) {
+          console.log(`  ✓ ${result.detail}`);
+          if (result.uploadedCount !== undefined) {
+            console.log(`    Uploaded: ${result.uploadedCount} screenshot(s)`);
+          }
+          if (result.deletedCount !== undefined && result.deletedCount > 0) {
+            console.log(`    Deleted: ${result.deletedCount} screenshot(s)`);
+          }
+        } else {
+          console.error(`  ✗ ${result.detail}`);
+          exitCode = 1;
+        }
+      }
+    }
+    console.log();
+  }
+
+  if (exitCode === 0) {
+    console.log("Screenshot upload completed successfully.");
+  } else {
+    console.log("Screenshot upload completed with errors.");
+  }
+
+  return exitCode;
 }

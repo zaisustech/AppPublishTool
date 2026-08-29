@@ -1,10 +1,10 @@
 ---
 name: store-screenshots
-description: Generate App Store / Google Play screenshot copy (headline/subheadline/badge) and render final screenshots for an Expo/React Native app using the zapp CLI (init/discover/screenshots capture/plan/render/validate). Use when the user asks to create, write, or generate app store screenshots, screenshot marketing copy, or store listing images for the current project.
-compatibility: Requires the `zapp` CLI on PATH (or runnable via `bun bin/zapp.ts` from a Zapp checkout) and .publisher/app-facts.json to exist or be creatable via `zapp discover`, in the target Expo/React Native project's root.
+description: Generate App Store / Google Play screenshot copy (headline/subheadline/badge) and render final screenshots for an Expo/React Native app using the zapp CLI (init/discover/screenshots capture/plan/render/validate/upload). Use when the user asks to create, write, or generate app store screenshots, screenshot marketing copy, or store listing images for the current project.
+compatibility: Requires the `zapp` CLI on PATH (install with `npm link` from the repo, then `zapp install` for asc/gpc) and .publisher/app-facts.json to exist or be creatable via `zapp discover`, in the target Expo/React Native project's root.
 ---
 
-Turns real captured app screenshots into finished, store-ready screenshot images with AI-authored copy — using the `zapp` CLI as the deterministic executor. You (Claude) write the copy by looking at the actual screenshots and cross-checking against verified app facts; `zapp` validates and renders. You never invent UI or claim a feature that isn't evidenced.
+Turns real captured app screenshots into finished, store-ready screenshot images with AI-authored copy — using the `zapp` CLI as the deterministic executor. You (Claude) write the copy by looking at the actual screenshots and cross-checking against verified app facts; `zapp` validates, renders, and uploads. You never invent UI or claim a feature that isn't evidenced.
 
 This skill covers screenshot headline/subheadline/badge copy specifically. For store listing title/subtitle/description/keywords/release-notes text, use `skills/store-content` instead — it defers back here for screenshot copy rather than duplicating these rules.
 
@@ -43,8 +43,8 @@ Pick from the registered template pack (`src/screenshots/types.ts`'s `TEMPLATE_R
 
 | id | canvas | screenshot slots | style |
 | --- | --- | --- | --- |
-| `bold-hero` | 1290x2796 | 1 | dark/violet, title-first |
-| `clean-minimal` | 1290x2796 | 1 | warm cream, badge-led centered copy, supports bezelRotation/screenshotFit/screenshotPosition/show-toggles |
+| `bold-hero` | 1242x2688 | 1 | dark/violet, title-first |
+| `clean-minimal` | 1242x2688 | 1 | warm cream, badge-led centered copy, supports bezelRotation/screenshotFit/screenshotPosition/show-toggles |
 | `hero-phone` | 430x932 | 1 | dark warm-brown, phone above stacked copy |
 | `two-phones` | 430x932 | 2 | cream, two overlapping phones — needs a second screenshot via `sources: [second.png]` |
 
@@ -97,5 +97,47 @@ If `plan` rejects a screen, it tells you why (usually a missing capture or unevi
 
 `validate` also prints non-blocking `⚠` warnings, most commonly "source screenshot was scaled up N.Nx to fill its slot". `object-fit` scales uniformly and never distorts proportions, but a small source scaled up a lot (over ~1.5x) looks soft — that softness can read as "stretched" even though nothing is non-uniformly stretched. Don't treat this as a template bug: the fix is a higher-resolution source capture, not template CSS. Report the warning to the user and offer that fix rather than modifying a template that's working correctly.
 
-### 7. Report the result
+### 7. Upload to store
+```bash
+# iOS
+zapp screenshots upload --platform ios --version "1.0"
+
+# Android
+zapp screenshots upload --platform android
+
+# Both
+zapp screenshots upload --platform both --version "1.0"
+```
+
+For iOS, `--version` is required (the App Store version string). The upload command:
+- Finds the ASC app by bundle identifier from app-facts.json
+- Resolves the en-US version localization
+- Creates a temporary locale directory structure if needed
+- Uploads directly at 1242x2688 — no resize step needed
+
+For Android, the command syncs screenshots to Google Play via `gpc listings images sync`.
+
+Use `--dry-run` to preview before uploading. Use `--replace --confirm` to replace existing screenshots.
+
+### 8. Report the result
 Rendered PNGs land flat in `<project root>/screenshots-preview/` by default (`zapp config show` reports the resolved path) — no per-template subfolder, one file per screen, named from its own headline (e.g. `see-it-clearly-1.png`; a screen with no usable headline falls back to `unknown-title-<n>.png`). Re-rendering after editing the manifest removes any file from the previous render that's no longer part of the current one, so the directory always reflects exactly the current manifest. Persist a different location with `zapp config set-screenshots-output-dir <dir>`, or override it for one run with `zapp screenshots render --output-dir <dir>`. Optionally view a rendered PNG with Read to confirm it looks right before telling the user it's done.
+
+## Install zapp
+
+From the AppPublishTool repo:
+
+```bash
+git clone <repo-url>
+cd AppPublishTool
+npm install
+npm run build
+npm link          # makes `zapp` available globally
+zapp install      # installs asc (Homebrew) + gpc (npm)
+```
+
+Then in any Expo/React Native project:
+
+```bash
+zapp init         # discover project + scaffold manifest
+zapp doctor       # check readiness
+```

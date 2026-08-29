@@ -35,6 +35,7 @@ import {
   runPlanCommand as runScreenshotsPlanCommand,
   runRenderCommand,
   runValidateCommand,
+  runUploadCommand,
 } from "./commands/screenshots.js";
 import {
   runConfigShowCommand,
@@ -42,6 +43,8 @@ import {
   runConfigSetScreenshotsRawDirCommand,
 } from "./commands/config.js";
 import { runMetadataPlanCommand, runMetadataApplyCommand } from "./commands/metadata.js";
+import { runInstallCommand } from "./commands/install.js";
+import { runPrivacyPullCommand, runPrivacyApplyCommand, runPrivacyPublishCommand } from "./commands/privacy.js";
 
 const RAW_DIR_OPTION = [
   "--raw-dir <dir>",
@@ -240,9 +243,15 @@ export function buildCli(): Command {
       "--output-dir <dir>",
       "write rendered PNGs here instead of the configured/default preview directory (one-off override, not persisted)"
     )
+    .option("--device <size>", 'Target device: "6.5" or "6.9" (default: 6.9)', "6.9")
     .option(...RAW_DIR_OPTION)
-    .action(async (opts: { outputDir?: string; rawDir?: string }) => {
-      process.exitCode = await runRenderCommand(process.cwd(), opts.outputDir, opts.rawDir);
+    .action(async (opts: { outputDir?: string; rawDir?: string; device?: string }) => {
+      if (opts.device && opts.device !== "6.5" && opts.device !== "6.9") {
+        console.error(`Invalid --device "${opts.device}" — must be "6.5" or "6.9"`);
+        process.exitCode = 1;
+        return;
+      }
+      process.exitCode = await runRenderCommand(process.cwd(), opts.outputDir, opts.rawDir, opts.device as "6.5" | "6.9");
     });
 
   screenshots
@@ -250,6 +259,47 @@ export function buildCli(): Command {
     .description("Validate the rendered screenshot set")
     .action(async () => {
       process.exitCode = await runValidateCommand(process.cwd());
+    });
+
+  screenshots
+    .command("upload")
+    .description("Upload rendered screenshots to App Store Connect and/or Google Play")
+    .option("--platform <ios|android|both>", "Target platform", "both")
+    .option("--version <version>", "App Store version string (required for iOS)")
+    .option("--device-type <type>", "Device type for iOS (default: IPHONE_65)")
+    .option("--lang <language>", "Language code for Android (default: en-US)")
+    .option("--replace", "Replace existing screenshots (requires --confirm)")
+    .option("--skip-existing", "Skip files that already exist on the store")
+    .option("--dry-run", "Show what would be uploaded without making changes")
+    .option("--confirm", "Confirm mutations (required for --replace)")
+    .action(async (opts: {
+      platform?: string;
+      version?: string;
+      deviceType?: string;
+      lang?: string;
+      replace?: boolean;
+      skipExisting?: boolean;
+      dryRun?: boolean;
+      confirm?: boolean;
+    }) => {
+      const platform = opts.platform as "ios" | "android" | "both" | undefined;
+      if (platform !== "ios" && platform !== "android" && platform !== "both") {
+        console.error(`Invalid --platform "${opts.platform}" — must be "ios", "android", or "both"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runUploadCommand(
+        process.cwd(),
+        platform,
+        opts.version,
+        opts.deviceType,
+        opts.confirm ?? false,
+        opts.dryRun ?? false,
+        opts.replace ?? false,
+        opts.skipExisting ?? false,
+        opts.lang
+      );
+      process.exitCode = exitCode;
     });
 
   const config = program.command("config").description("View or set persisted zapp preferences");
@@ -290,6 +340,45 @@ export function buildCli(): Command {
     .option("--confirm", "Actually execute mutations (without this flag, behaves as dry-run)")
     .action(async (opts: { confirm?: boolean }) => {
       process.exitCode = await runMetadataApplyCommand(process.cwd(), opts.confirm ?? false);
+    });
+
+  const privacy = program.command("privacy").description("Manage App Store privacy declarations");
+
+  privacy
+    .command("pull")
+    .description("Pull current privacy declaration from App Store Connect")
+    .action(async () => {
+      process.exitCode = await runPrivacyPullCommand(process.cwd());
+    });
+
+  privacy
+    .command("apply")
+    .description("Apply privacy declaration to App Store Connect (dry-run without --confirm)")
+    .option("--confirm", "Actually apply changes")
+    .action(async (opts: { confirm?: boolean }) => {
+      process.exitCode = await runPrivacyApplyCommand(process.cwd(), opts.confirm ?? false);
+    });
+
+  privacy
+    .command("publish")
+    .description("Publish privacy declaration changes (dry-run without --confirm)")
+    .option("--confirm", "Actually publish changes")
+    .action(async (opts: { confirm?: boolean }) => {
+      process.exitCode = await runPrivacyPublishCommand(process.cwd(), opts.confirm ?? false);
+    });
+
+  program
+    .command("install")
+    .description("Install required CLIs: asc (App Store Connect) and gpc (Google Play Console)")
+    .option("--only <tool>", "Install only one tool: asc or gpc")
+    .action(async (opts: { only?: string }) => {
+      if (opts.only && opts.only !== "asc" && opts.only !== "gpc") {
+        console.error(`Invalid --only "${opts.only}" — must be "asc" or "gpc"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runInstallCommand(process.cwd(), opts.only as "asc" | "gpc" | undefined);
+      process.exitCode = exitCode;
     });
 
   return program;

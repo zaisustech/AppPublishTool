@@ -163,6 +163,11 @@ export async function runMetadataApplyCommand(cwd: string, confirm: boolean): Pr
       console.log(`${icon} Age Rating: ${result.ageRatingApplied.detail}`);
     }
 
+    if (result.privacyApplied) {
+      const icon = result.privacyApplied.applied ? "✓" : "✗";
+      console.log(`${icon} Privacy: ${result.privacyApplied.detail}`);
+    }
+
     if (result.androidValidation) {
       const androidValid = result.androidValidation.length === 0 ? "✓ valid" : "✗ invalid";
       console.log(`Android: ${androidValid}`);

@@ -33,3 +33,21 @@ export {
   type AscCategory,
   type FindEditableVersionResult,
 } from "./metadata.js";
+export {
+  validateScreenshots as validateAscScreenshots,
+  uploadScreenshots as uploadAscScreenshots,
+  listScreenshots as listAscScreenshots,
+  listDeviceTypes as listAscDeviceTypes,
+  type AscScreenshotUploadResult,
+  type AscScreenshotValidateResult,
+} from "./screenshots.js";
+export {
+  pullPrivacy,
+  planPrivacy,
+  applyPrivacy,
+  publishPrivacy,
+  type PrivacyDeclaration,
+  type PrivacyPullResult,
+  type PrivacyApplyResult,
+  type PrivacyPublishResult,
+} from "./privacy.js";

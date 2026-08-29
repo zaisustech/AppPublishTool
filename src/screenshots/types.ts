@@ -55,6 +55,21 @@ export function resolveScreenTemplate(
 
 export type TemplateId = "bold-hero" | "clean-minimal" | "hero-phone" | "two-phones";
 
+export type DeviceSize = "6.5" | "6.9";
+
+export interface DeviceDimensions {
+  width: number;
+  height: number;
+  ascDeviceType: string;
+}
+
+export const DEVICE_SIZES: Record<DeviceSize, DeviceDimensions> = {
+  "6.5": { width: 1242, height: 2688, ascDeviceType: "IPHONE_65" },
+  "6.9": { width: 1290, height: 2796, ascDeviceType: "IPHONE_69" },
+};
+
+export const DEFAULT_DEVICE: DeviceSize = "6.9";
+
 export interface TemplateDefinition {
   id: TemplateId;
   file: string;
