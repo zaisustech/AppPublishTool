@@ -126,4 +126,14 @@ describe("zapp submit", () => {
     const result = await runSubmit({ root, profile: "production", platform: "android", confirm: false, easExecutor });
     expect(result.buildId).toBeUndefined();
   });
+
+  it("app-store mode returns an explicit unsupported submit status for iOS", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+
+    const result = await runSubmit({ root, mode: "app-store", platform: "ios", confirm: false });
+    expect(result.mode).toBe("app-store");
+    expect(result.statusCode).toBe("ios_submit_not_supported");
+    expect(result.detail).toContain("not implemented yet");
+  });
 });

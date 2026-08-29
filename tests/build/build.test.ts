@@ -170,6 +170,11 @@ describe("zapp build", () => {
           data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
         }),
       })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "ver-1", type: "appStoreVersions", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION", versionString: "1.2.3" } }],
+        }),
+      })
       .mockResolvedValueOnce({ stdout: "" });
 
     const result = await runBuild({
@@ -198,6 +203,11 @@ describe("zapp build", () => {
       "apps", "list", "--bundle-id", "com.example.capabilityfixture", "--paginate", "--output", "json",
     ], {});
     expect(ascExecutor).toHaveBeenNthCalledWith(3, "asc", [
+      "versions", "list", "--app", "6805747041",
+      "--state", "DEVELOPER_REJECTED,MISSING_EXPORT_COMPLIANCE,PREPARE_FOR_SUBMISSION,READY_FOR_REVIEW,REJECTED,REMOVED_FROM_SALE,WAITING_FOR_REVIEW",
+      "--paginate", "--output", "json",
+    ], {});
+    expect(ascExecutor).toHaveBeenNthCalledWith(4, "asc", [
       "publish", "appstore",
       "--app", "6805747041",
       "--ipa", "/tmp/App.ipa",
@@ -206,10 +216,39 @@ describe("zapp build", () => {
     ], {});
   });
 
+  it("app-store dry-run describes upload-only explicitly for an existing ipa", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    const ascExecutor = vi.fn().mockResolvedValue({
+      stdout: JSON.stringify({
+        credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+      }),
+    });
+
+    const result = await runBuild({
+      root,
+      mode: "app-store",
+      uploadOnly: true,
+      ipaPath: "/tmp/App.ipa",
+      confirm: false,
+      ascExecutor,
+    });
+
+    expect(result.detail).toContain("without attaching/publishing");
+  });
+
   it("app-store confirm auto-detects the local workspace and scheme when no ipa is provided", async () => {
     const root = await useTempFixture("capability-fixture");
     cleanupDirs.push(root);
     await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+    await fs.mkdir(path.join(root, "ios", "App.xcodeproj"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "ios", "App.xcodeproj", "project.pbxproj"),
+      `name = "Bundle React Native code and images";
+shellScript = "if [[ \\"$CONFIGURATION\\" = *Debug* ]]; then\\n  export SKIP_BUNDLING=1\\nfi\\nRN_XCODE_SCRIPT=\\"$(\\"$NODE_BINARY\\" --print \\"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\\")\\"\\n\\"$RN_XCODE_SCRIPT\\"\\n";
+`,
+      "utf8"
+    );
 
     const ascExecutor = vi.fn()
       .mockResolvedValueOnce({
@@ -220,6 +259,11 @@ describe("zapp build", () => {
       .mockResolvedValueOnce({
         stdout: JSON.stringify({
           data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "ver-1", type: "appStoreVersions", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION", versionString: "1.2.3" } }],
         }),
       })
       .mockResolvedValueOnce({ stdout: "" });
@@ -249,7 +293,7 @@ describe("zapp build", () => {
       authProvider: "ASC",
       detail: "Local iOS build and App Store upload started for app 6805747041 version 1.2.3 using scheme App",
     });
-    expect(ascExecutor).toHaveBeenNthCalledWith(3, "asc", [
+    expect(ascExecutor).toHaveBeenNthCalledWith(4, "asc", [
       "publish", "appstore",
       "--app", "6805747041",
       "--version", "1.2.3",
@@ -263,6 +307,14 @@ describe("zapp build", () => {
     const root = await useTempFixture("capability-fixture");
     cleanupDirs.push(root);
     await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+    await fs.mkdir(path.join(root, "ios", "App.xcodeproj"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "ios", "App.xcodeproj", "project.pbxproj"),
+      `name = "Bundle React Native code and images";
+shellScript = "if [[ \\"$CONFIGURATION\\" = *Debug* ]]; then\\n  export SKIP_BUNDLING=1\\nfi\\nRN_XCODE_SCRIPT=\\"$(\\"$NODE_BINARY\\" --print \\"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\\")\\"\\n\\"$RN_XCODE_SCRIPT\\"\\n";
+`,
+      "utf8"
+    );
     await fs.mkdir(path.join(root, "store", "ios", "metadata", "version", "1.0"), { recursive: true });
 
     const ascExecutor = vi.fn()
@@ -274,6 +326,11 @@ describe("zapp build", () => {
       .mockResolvedValueOnce({
         stdout: JSON.stringify({
           data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "ver-1", type: "appStoreVersions", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION", versionString: "1.0.0" } }],
         }),
       })
       .mockResolvedValueOnce({ stdout: "" });
@@ -296,10 +353,159 @@ describe("zapp build", () => {
       }),
     });
 
-    expect(ascExecutor).toHaveBeenNthCalledWith(3, "asc", [
+    expect(ascExecutor).toHaveBeenNthCalledWith(4, "asc", [
       "publish", "appstore",
       "--app", "6805747041",
-      "--version", "1.0",
+      "--version", "1.0.0",
+      "--scheme", "App",
+      "--confirm",
+      "--workspace", path.join(root, "ios", "App.xcworkspace"),
+    ], { cwd: root });
+  });
+
+  it("app-store blocks before upload when the local iOS project lacks a release bundle phase", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+    await fs.mkdir(path.join(root, "ios", "App.xcodeproj"), { recursive: true });
+    await fs.writeFile(path.join(root, "ios", "App.xcodeproj", "project.pbxproj"), "buildSettings = {};\n", "utf8");
+
+    const ascExecutor = vi.fn().mockResolvedValueOnce({
+      stdout: JSON.stringify({
+        credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+      }),
+    });
+
+    const result = await runBuild({
+      root,
+      mode: "app-store",
+      confirm: true,
+      ascExecutor,
+      expoConfigExecutor: async () => ({
+        stdout: JSON.stringify({
+          version: "1.2.3",
+          ios: { bundleIdentifier: "com.example.capabilityfixture" },
+        }),
+        stderr: "",
+      }),
+      xcodeListExecutor: async () => ({
+        stdout: JSON.stringify({ workspace: { schemes: ["App"] } }),
+        stderr: "",
+      }),
+    });
+
+    expect(result.authProvider).toBe("ASC");
+    expect(result.detail).toContain('Missing "Bundle React Native code and images" build phase');
+    expect(ascExecutor).toHaveBeenCalledTimes(1);
+  });
+
+  it("app-store confirm upload-only blocks clearly when no ipa is provided", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+    await fs.mkdir(path.join(root, "ios", "App.xcodeproj"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "ios", "App.xcodeproj", "project.pbxproj"),
+      `name = "Bundle React Native code and images";
+shellScript = "if [[ \\"$CONFIGURATION\\" = *Debug* ]]; then\\n  export SKIP_BUNDLING=1\\nfi\\nRN_XCODE_SCRIPT=\\"$(\\"$NODE_BINARY\\" --print \\"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\\")\\"\\n\\"$RN_XCODE_SCRIPT\\"\\n";
+`,
+      "utf8"
+    );
+
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "ver-1", type: "appStoreVersions", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION", versionString: "1.2.3" } }],
+        }),
+      });
+
+    const result = await runBuild({
+      root,
+      mode: "app-store",
+      uploadOnly: true,
+      confirm: true,
+      ascExecutor,
+      expoConfigExecutor: async () => ({
+        stdout: JSON.stringify({
+          version: "1.2.3",
+          ios: { bundleIdentifier: "com.example.capabilityfixture" },
+        }),
+        stderr: "",
+      }),
+      xcodeListExecutor: async () => ({
+        stdout: JSON.stringify({ workspace: { schemes: ["App"] } }),
+        stderr: "",
+      }),
+    });
+
+    expect(result.statusCode).toBe("upload_only_requires_ipa");
+    expect(result.detail).toContain("Upload-only currently requires --ipa");
+  });
+
+  it("app-store prefers the editable ASC version over local metadata when they differ", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+    await fs.mkdir(path.join(root, "ios", "App.xcodeproj"), { recursive: true });
+    await fs.writeFile(
+      path.join(root, "ios", "App.xcodeproj", "project.pbxproj"),
+      `name = "Bundle React Native code and images";
+shellScript = "if [[ \\"$CONFIGURATION\\" = *Debug* ]]; then\\n  export SKIP_BUNDLING=1\\nfi\\nRN_XCODE_SCRIPT=\\"$(\\"$NODE_BINARY\\" --print \\"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\\")\\"\\n\\"$RN_XCODE_SCRIPT\\"\\n";
+`,
+      "utf8"
+    );
+    await fs.mkdir(path.join(root, "store", "ios", "metadata", "version", "1.0"), { recursive: true });
+
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "ver-1", type: "appStoreVersions", attributes: { appStoreState: "PREPARE_FOR_SUBMISSION", versionString: "1.0.0" } }],
+        }),
+      })
+      .mockResolvedValueOnce({ stdout: "" });
+
+    await runBuild({
+      root,
+      mode: "app-store",
+      confirm: true,
+      ascExecutor,
+      expoConfigExecutor: async () => ({
+        stdout: JSON.stringify({
+          version: "1.0.0",
+          ios: { bundleIdentifier: "com.example.capabilityfixture" },
+        }),
+        stderr: "",
+      }),
+      xcodeListExecutor: async () => ({
+        stdout: JSON.stringify({ workspace: { schemes: ["App"] } }),
+        stderr: "",
+      }),
+    });
+
+    expect(ascExecutor).toHaveBeenNthCalledWith(4, "asc", [
+      "publish", "appstore",
+      "--app", "6805747041",
+      "--version", "1.0.0",
       "--scheme", "App",
       "--confirm",
       "--workspace", path.join(root, "ios", "App.xcworkspace"),

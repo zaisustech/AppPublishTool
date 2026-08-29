@@ -8,6 +8,8 @@ export async function runBuildCommand(
   profile: string,
   platform: Platform,
   mode: BuildMode,
+  uploadOnly: boolean,
+  verbose: boolean,
   ipaPath: string | undefined,
   workspacePath: string | undefined,
   projectPath: string | undefined,
@@ -23,6 +25,8 @@ export async function runBuildCommand(
       profile,
       platform,
       mode,
+      uploadOnly,
+      verbose,
       ipaPath,
       workspacePath,
       projectPath,
@@ -31,12 +35,26 @@ export async function runBuildCommand(
       confirm,
       easExecutor,
       ascExecutor,
+      onStage: confirm && mode === "app-store"
+        ? (stage, line) => {
+            console.log(`Stage: ${stage}`);
+            if (verbose && line) {
+              console.log(`  ${line}`);
+            }
+          }
+        : undefined,
     });
 
     console.log(confirm ? "Zapp build (confirmed)\n" : "Zapp build (dry-run)\n");
 
     console.log(`Platform: ${platform === "ios" ? "iOS" : "Android"}`);
     console.log(`Mode: ${mode}`);
+    if (uploadOnly) {
+      console.log("Upload only: yes");
+    }
+    if (verbose) {
+      console.log("Verbose: yes");
+    }
     console.log(`Profile: ${result.profile}`);
     if (ipaPath) {
       console.log(`IPA: ${ipaPath}`);
@@ -52,6 +70,9 @@ export async function runBuildCommand(
     }
     if (teamId) {
       console.log(`Team ID: ${teamId}`);
+    }
+    if (result.statusCode) {
+      console.log(`Status code: ${result.statusCode}`);
     }
     console.log(`${result.authProvider} auth: ${result.authenticated ? "authenticated" : "not authenticated"}`);
     if (result.authDetail) {
@@ -73,7 +94,8 @@ export async function runBuildCommand(
 
     if (!confirm) return 0;
     if (mode === "app-store") {
-      return result.detail?.startsWith("Failed") || result.detail?.startsWith("Build mode") || result.detail?.startsWith("App Store mode requires")
+      return !!result.statusCode
+        || result.detail?.startsWith("Failed") || result.detail?.startsWith("Build mode") || result.detail?.startsWith("App Store mode requires")
         || result.detail?.startsWith("ASC authentication required") || result.detail?.startsWith("Could not resolve")
         || result.detail?.startsWith("No ")
         ? 1

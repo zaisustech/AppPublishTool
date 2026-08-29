@@ -101,6 +101,8 @@ export function buildCli(): Command {
     .option("--platform <ios|android>", "Target platform", "ios")
     .option("--mode <eas|app-store>", "Build mode", "eas")
     .option("--profile <name>", "Build profile from eas.json", "production")
+    .option("--upload-only", "In iOS app-store mode, upload only and do not try to attach/publish the build")
+    .option("--verbose", "Print stage-level iOS app-store progress and underlying tool output")
     .option("--ipa <path>", "Existing IPA to upload when --mode app-store is used")
     .option("--workspace <path>", "Xcode workspace to build when --mode app-store uses a local project")
     .option("--project <path>", "Xcode project to build when --mode app-store uses a local project")
@@ -111,6 +113,8 @@ export function buildCli(): Command {
       platform?: string;
       mode?: string;
       profile?: string;
+      uploadOnly?: boolean;
+      verbose?: boolean;
       ipa?: string;
       workspace?: string;
       project?: string;
@@ -135,6 +139,8 @@ export function buildCli(): Command {
         opts.profile ?? "production",
         platform,
         mode,
+        opts.uploadOnly ?? false,
+        opts.verbose ?? false,
         opts.ipa,
         opts.workspace,
         opts.project,
@@ -149,17 +155,24 @@ export function buildCli(): Command {
     .command("submit")
     .description("Submit a completed build to App Store / Play Store (dry-run without --confirm)")
     .option("--platform <ios|android>", "Target platform", "ios")
+    .option("--mode <eas|app-store>", "Submit mode", "eas")
     .option("--build-id <id>", "Build ID to submit (defaults to last recorded build)")
     .option("--profile <name>", "Submit profile from eas.json", "production")
     .option("--confirm", "Actually start the submission (without this flag, behaves as dry-run)")
-    .action(async (opts: { platform?: string; buildId?: string; profile?: string; confirm?: boolean }) => {
+    .action(async (opts: { platform?: string; mode?: string; buildId?: string; profile?: string; confirm?: boolean }) => {
       const platform = parsePlatform(opts.platform);
       if (platform === null) {
         console.error(`Invalid --platform "${opts.platform}" — must be "ios" or "android"`);
         process.exitCode = 1;
         return;
       }
-      const exitCode = await runSubmitCommand(process.cwd(), opts.buildId, opts.profile ?? "production", platform, opts.confirm ?? false);
+      const mode = parseBuildMode(opts.mode);
+      if (mode === null) {
+        console.error(`Invalid --mode "${opts.mode}" — must be "eas" or "app-store"`);
+        process.exitCode = 1;
+        return;
+      }
+      const exitCode = await runSubmitCommand(process.cwd(), opts.buildId, opts.profile ?? "production", platform, mode, opts.confirm ?? false);
       process.exitCode = exitCode;
     });
 

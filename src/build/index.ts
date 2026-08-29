@@ -1,15 +1,19 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import {
+  AppStoreStage,
+  AscPublishStatusCode,
   checkAscAuth,
   AscCommandExecutor,
   createPathSafeBuildRoot,
   detectLocalIosBuildTarget,
   ensureDevelopmentTeam,
   findAscApp,
+  findEditableVersion,
   patchHermesTarPathHandling,
   publishIpaToAppStore,
   publishProjectToAppStore,
+  validateLocalIosReleaseBundling,
   XcodeListExecutor,
 } from "../integrations/asc/index.js";
 import { resolveExpoConfig, ExpoConfigExecutor } from "../discovery/expoConfig.js";
@@ -29,6 +33,9 @@ export interface BuildOptions {
   projectPath?: string;
   scheme?: string;
   teamId?: string;
+  uploadOnly?: boolean;
+  verbose?: boolean;
+  onStage?: (stage: AppStoreStage, line?: string) => void;
   confirm?: boolean;
   easExecutor?: EasCommandExecutor;
   ascExecutor?: AscCommandExecutor;
@@ -43,6 +50,9 @@ export interface BuildResult {
   mode: BuildMode;
   authenticated: boolean;
   authProvider: "EAS" | "ASC";
+  statusCode?: AscPublishStatusCode;
+  stages?: AppStoreStage[];
+  uploaded?: boolean;
   authDetail?: string;
   detail?: string;
 }
@@ -77,6 +87,9 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
     projectPath,
     scheme,
     teamId,
+    uploadOnly = false,
+    verbose = false,
+    onStage,
     confirm = false,
     easExecutor,
     ascExecutor,
@@ -139,6 +152,22 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
       };
     }
 
+    const releaseBundlingValidation = !ipaPath && localBuildTarget
+      ? await validateLocalIosReleaseBundling(localBuildTarget)
+      : { valid: true as const };
+
+    if (!releaseBundlingValidation.valid) {
+      return {
+        dryRun: !confirm,
+        profile,
+        mode,
+        authenticated: authResult.authenticated,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: releaseBundlingValidation.detail,
+      };
+    }
+
     if (!confirm) {
       return {
         dryRun: true,
@@ -149,11 +178,19 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
         authDetail: authResult.detail,
         detail: authResult.authenticated
           ? ipaPath
-            ? `Would upload IPA ${ipaPath} to App Store Connect`
-            : `Would build and upload iOS app to App Store Connect using scheme ${localBuildTarget!.scheme}`
+            ? uploadOnly
+              ? `Would upload IPA ${ipaPath} to App Store Connect without attaching/publishing it`
+              : `Would upload IPA ${ipaPath} to App Store Connect`
+            : uploadOnly
+              ? `Would build an IPA for App Store Connect using scheme ${localBuildTarget!.scheme}; upload-only currently requires --ipa`
+              : `Would build and upload iOS app to App Store Connect using scheme ${localBuildTarget!.scheme}`
           : ipaPath
-            ? `Would upload IPA ${ipaPath} to App Store Connect (ASC not authenticated)`
-            : `Would build and upload iOS app to App Store Connect using scheme ${localBuildTarget!.scheme} (ASC not authenticated)`,
+            ? uploadOnly
+              ? `Would upload IPA ${ipaPath} to App Store Connect without attaching/publishing it (ASC not authenticated)`
+              : `Would upload IPA ${ipaPath} to App Store Connect (ASC not authenticated)`
+            : uploadOnly
+              ? `Would build an IPA for App Store Connect using scheme ${localBuildTarget!.scheme}; upload-only currently requires --ipa`
+              : `Would build and upload iOS app to App Store Connect using scheme ${localBuildTarget!.scheme} (ASC not authenticated)`,
       };
     }
 
@@ -176,7 +213,6 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
       : undefined);
     const expoVersionString = typeof configResult.config?.version === "string" ? configResult.config.version : undefined;
     const metadataVersionString = await discoverLocalIosMetadataVersionString(root);
-    const versionString = metadataVersionString ?? expoVersionString;
 
     if (!bundleIdentifier) {
       return {
@@ -189,18 +225,6 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
         detail: configResult.error
           ? `Could not resolve Expo config: ${configResult.error}`
           : `No ios.bundleIdentifier found in resolved Expo config`,
-      };
-    }
-
-    if (!versionString) {
-      return {
-        dryRun: false,
-        profile,
-        mode,
-        authenticated: true,
-        authProvider: "ASC",
-        authDetail: authResult.detail,
-        detail: `No iOS App Store version found in local metadata or resolved Expo config`,
       };
     }
 
@@ -236,6 +260,27 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
       };
     }
 
+    const editableVersion = await findEditableVersion(appResult.appId, ascExecutor);
+    const versionString =
+      editableVersion.found && editableVersion.versionString
+        ? editableVersion.versionString
+        : metadataVersionString ?? expoVersionString;
+
+    if (!versionString) {
+      return {
+        dryRun: false,
+        profile,
+        mode,
+        authenticated: true,
+        authProvider: "ASC",
+        authDetail: authResult.detail,
+        detail: editableVersion.detail?.startsWith("Failed")
+          ? `${editableVersion.detail}; no local iOS App Store version found in metadata or resolved Expo config`
+          : `No iOS App Store version found in App Store Connect, local metadata, or resolved Expo config`,
+        statusCode: "existing_version_not_editable",
+      };
+    }
+
     let publishResult;
     if (ipaPath) {
       publishResult = await publishIpaToAppStore(
@@ -243,7 +288,13 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
         versionString,
         ipaPath,
         true,
-        ascExecutor
+        ascExecutor,
+        undefined,
+        {
+          uploadOnly,
+          verbose,
+          onStage: onStage ? (event) => onStage(event.stage, event.line) : undefined,
+        }
       );
     } else {
       const pathSafeRoot = await createPathSafeBuildRoot(root);
@@ -260,7 +311,12 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
           mappedTarget,
           true,
           ascExecutor,
-          pathSafeRoot.root
+          pathSafeRoot.root,
+          {
+            uploadOnly,
+            verbose,
+            onStage: onStage ? (event) => onStage(event.stage, event.line) : undefined,
+          }
         );
       } finally {
         await pathSafeRoot.cleanup();
@@ -274,6 +330,9 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
       authenticated: true,
       authProvider: "ASC",
       authDetail: authResult.detail,
+      statusCode: publishResult.code,
+      stages: publishResult.stages,
+      uploaded: publishResult.uploaded,
       detail: publishResult.detail,
     };
   }

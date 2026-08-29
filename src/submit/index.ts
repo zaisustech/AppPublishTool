@@ -1,3 +1,4 @@
+import { BuildMode } from "../build/index.js";
 import { checkEasAuth, EasCommandExecutor } from "../integrations/eas/auth.js";
 import { Platform, submitBuild } from "../integrations/eas/build.js";
 import { readEasState, writeEasState } from "../state/easState.js";
@@ -7,6 +8,7 @@ export interface SubmitOptions {
   buildId?: string;
   profile?: string;
   platform?: Platform;
+  mode?: BuildMode;
   confirm?: boolean;
   easExecutor?: EasCommandExecutor;
 }
@@ -16,7 +18,9 @@ export interface SubmitResult {
   submissionId?: string;
   buildId?: string;
   profile: string;
+  mode: BuildMode;
   authenticated: boolean;
+  statusCode?: "ios_submit_not_supported";
   authDetail?: string;
   detail?: string;
 }
@@ -27,7 +31,19 @@ export interface SubmitResult {
  * With --confirm: checks EAS auth, submits the build, returns immediately.
  */
 export async function runSubmit(options: SubmitOptions): Promise<SubmitResult> {
-  const { root, profile = "production", platform = "ios", confirm = false, easExecutor } = options;
+  const { root, profile = "production", platform = "ios", mode = "eas", confirm = false, easExecutor } = options;
+
+  if (mode === "app-store") {
+    return {
+      dryRun: !confirm,
+      buildId: options.buildId,
+      profile,
+      mode,
+      authenticated: true,
+      statusCode: "ios_submit_not_supported",
+      detail: "zapp submit --platform ios --mode app-store is not implemented yet because the current iOS app-store path does not have a verified attach-existing-build primitive",
+    };
+  }
 
   // Resolve build ID: explicit flag > recorded state
   let buildId = options.buildId;
@@ -44,6 +60,7 @@ export async function runSubmit(options: SubmitOptions): Promise<SubmitResult> {
       dryRun: true,
       buildId,
       profile,
+      mode,
       authenticated: authResult.authenticated,
       authDetail: authResult.detail,
       detail: buildId
@@ -58,6 +75,7 @@ export async function runSubmit(options: SubmitOptions): Promise<SubmitResult> {
       dryRun: false,
       buildId,
       profile,
+      mode,
       authenticated: false,
       authDetail: authResult.detail,
       detail: `EAS authentication required: ${authResult.detail}`,
@@ -69,6 +87,7 @@ export async function runSubmit(options: SubmitOptions): Promise<SubmitResult> {
     return {
       dryRun: false,
       profile,
+      mode,
       authenticated: true,
       authDetail: authResult.detail,
       detail: `No build ID specified and no recorded build found. Run \`zapp build --confirm\` first.`,
@@ -94,6 +113,7 @@ export async function runSubmit(options: SubmitOptions): Promise<SubmitResult> {
     submissionId: submitResult.submissionId,
     buildId,
     profile,
+    mode,
     authenticated: true,
     authDetail: authResult.detail,
     detail: submitResult.detail,

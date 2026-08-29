@@ -9,6 +9,11 @@ export interface AscLocalBuildTarget {
   scheme: string;
 }
 
+export interface IosReleaseBundlingValidationResult {
+  valid: boolean;
+  detail?: string;
+}
+
 function projectPathForTarget(target: { workspace?: string; project?: string }): string | null {
   if (target.project) {
     return path.join(target.project, "project.pbxproj");
@@ -191,6 +196,62 @@ export async function ensureDevelopmentTeam(
 
   await fs.writeFile(pbxprojPath, next, "utf8");
   return { updated: true, detail: `Configured DEVELOPMENT_TEAM=${teamId} with automatic signing in ${pbxprojPath}` };
+}
+
+export async function validateLocalIosReleaseBundling(
+  target: { workspace?: string; project?: string }
+): Promise<IosReleaseBundlingValidationResult> {
+  const pbxprojPath = projectPathForTarget(target);
+  if (!pbxprojPath) {
+    return { valid: false, detail: "No Xcode project found for local iOS build target" };
+  }
+
+  let contents: string;
+  try {
+    contents = await fs.readFile(pbxprojPath, "utf8");
+  } catch (err) {
+    return { valid: false, detail: `Failed to read Xcode project: ${(err as Error).message}` };
+  }
+
+  if (!contents.includes("Bundle React Native code and images")) {
+    return {
+      valid: false,
+      detail: `Missing "Bundle React Native code and images" build phase in ${pbxprojPath} — Release builds will crash without an embedded JS bundle`,
+    };
+  }
+
+  const bundlePhaseMatch = contents.match(
+    /name = "Bundle React Native code and images";[\s\S]*?shellScript = "([\s\S]*?)";/m
+  );
+
+  if (!bundlePhaseMatch) {
+    return {
+      valid: false,
+      detail: `Could not inspect the "Bundle React Native code and images" shell script in ${pbxprojPath}`,
+    };
+  }
+
+  const shellScript = bundlePhaseMatch[1];
+  const unescaped = shellScript.replace(/\\n/g, "\n").replace(/\\"/g, '"');
+
+  if (!unescaped.includes("react-native-xcode.sh")) {
+    return {
+      valid: false,
+      detail: `The "Bundle React Native code and images" phase in ${pbxprojPath} does not invoke react-native-xcode.sh — Release builds may launch without a JS bundle`,
+    };
+  }
+
+  if (unescaped.includes("SKIP_BUNDLING=1") && !unescaped.includes('if [[ "$CONFIGURATION" = *Debug* ]]')) {
+    return {
+      valid: false,
+      detail: `The "Bundle React Native code and images" phase in ${pbxprojPath} appears to skip bundling outside Debug builds`,
+    };
+  }
+
+  return {
+    valid: true,
+    detail: `Detected a Release JS bundle phase in ${pbxprojPath}`,
+  };
 }
 
 export async function createPathSafeBuildRoot(

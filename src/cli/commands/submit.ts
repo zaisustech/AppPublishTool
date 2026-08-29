@@ -1,3 +1,4 @@
+import { BuildMode } from "../../build/index.js";
 import { Platform } from "../../integrations/eas/build.js";
 import { runSubmit } from "../../submit/index.js";
 import { EasCommandExecutor } from "../../integrations/eas/auth.js";
@@ -7,17 +8,22 @@ export async function runSubmitCommand(
   buildId: string | undefined,
   profile: string,
   platform: Platform,
+  mode: BuildMode,
   confirm: boolean,
   easExecutor?: EasCommandExecutor
 ): Promise<number> {
   try {
-    const result = await runSubmit({ root: cwd, buildId, profile, platform, confirm, easExecutor });
+    const result = await runSubmit({ root: cwd, buildId, profile, platform, mode, confirm, easExecutor });
 
     console.log(confirm ? "Zapp submit (confirmed)\n" : "Zapp submit (dry-run)\n");
 
     console.log(`Platform: ${platform === "ios" ? "iOS" : "Android"}`);
+    console.log(`Mode: ${result.mode}`);
     console.log(`Profile: ${result.profile}`);
     console.log(`Build ID: ${result.buildId ?? "not specified"}`);
+    if (result.statusCode) {
+      console.log(`Status code: ${result.statusCode}`);
+    }
     console.log(`EAS auth: ${result.authenticated ? "authenticated" : "not authenticated"}`);
     if (result.authDetail) {
       console.log(`  ${result.authDetail}`);
@@ -38,6 +44,9 @@ export async function runSubmitCommand(
       }
     }
 
+    if (result.statusCode) {
+      return 1;
+    }
     return confirm && result.submissionId ? 0 : (result.authenticated && result.buildId ? 0 : 1);
   } catch (err) {
     console.error(`Submit failed: ${(err as Error).message}`);

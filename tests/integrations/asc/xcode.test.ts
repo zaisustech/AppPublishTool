@@ -2,7 +2,13 @@ import { describe, it, expect, afterEach } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createPathSafeBuildRoot, detectLocalIosBuildTarget, ensureDevelopmentTeam, patchHermesTarPathHandling } from "../../../src/integrations/asc/xcode.js";
+import {
+  createPathSafeBuildRoot,
+  detectLocalIosBuildTarget,
+  ensureDevelopmentTeam,
+  patchHermesTarPathHandling,
+  validateLocalIosReleaseBundling,
+} from "../../../src/integrations/asc/xcode.js";
 
 const cleanupDirs: string[] = [];
 afterEach(async () => {
@@ -95,5 +101,38 @@ describe("patchHermesTarPathHandling", () => {
     expect(result.patched).toBe(true);
     expect(updated).toContain("const {execFileSync} = require('child_process');");
     expect(updated).toContain("execFileSync('tar', ['-xf', tarballURLPath, '-C', finalLocation]);");
+  });
+});
+
+describe("validateLocalIosReleaseBundling", () => {
+  it("accepts a standard React Native release bundle script phase", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "zapp-xcode-bundle-ok-"));
+    cleanupDirs.push(root);
+    const projectDir = path.join(root, "ios", "MathGamesforKids.xcodeproj");
+    await fs.mkdir(projectDir, { recursive: true });
+    const pbxprojPath = path.join(projectDir, "project.pbxproj");
+    await fs.writeFile(
+      pbxprojPath,
+      `name = "Bundle React Native code and images";
+shellScript = "if [[ \\"$CONFIGURATION\\" = *Debug* ]]; then\\n  export SKIP_BUNDLING=1\\nfi\\nRN_XCODE_SCRIPT=\\"$(\\"$NODE_BINARY\\" --print \\"require('path').dirname(require.resolve('react-native/package.json')) + '/scripts/react-native-xcode.sh'\\")\\"\\n\\"$RN_XCODE_SCRIPT\\"\\n";
+`,
+      "utf8"
+    );
+
+    const result = await validateLocalIosReleaseBundling({ project: projectDir, scheme: "MathGamesforKids" });
+    expect(result.valid).toBe(true);
+    expect(result.detail).toContain("Detected a Release JS bundle phase");
+  });
+
+  it("rejects a project missing the React Native bundle phase", async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "zapp-xcode-bundle-missing-"));
+    cleanupDirs.push(root);
+    const projectDir = path.join(root, "ios", "MathGamesforKids.xcodeproj");
+    await fs.mkdir(projectDir, { recursive: true });
+    await fs.writeFile(path.join(projectDir, "project.pbxproj"), "buildSettings = {};\n", "utf8");
+
+    const result = await validateLocalIosReleaseBundling({ project: projectDir, scheme: "MathGamesforKids" });
+    expect(result.valid).toBe(false);
+    expect(result.detail).toContain('Missing "Bundle React Native code and images" build phase');
   });
 });
