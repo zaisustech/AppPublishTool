@@ -258,4 +258,51 @@ describe("zapp build", () => {
       "--workspace", path.join(root, "ios", "App.xcworkspace"),
     ], { cwd: root });
   });
+
+  it("app-store confirm prefers the local metadata version directory over expo.version", async () => {
+    const root = await useTempFixture("capability-fixture");
+    cleanupDirs.push(root);
+    await fs.mkdir(path.join(root, "ios", "App.xcworkspace"), { recursive: true });
+    await fs.mkdir(path.join(root, "store", "ios", "metadata", "version", "1.0"), { recursive: true });
+
+    const ascExecutor = vi.fn()
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          credentials: [{ name: "automated-app-submission", isDefault: true, validation: "works" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        stdout: JSON.stringify({
+          data: [{ id: "6805747041", type: "apps", attributes: { bundleId: "com.example.capabilityfixture", name: "Example App" } }],
+        }),
+      })
+      .mockResolvedValueOnce({ stdout: "" });
+
+    await runBuild({
+      root,
+      mode: "app-store",
+      confirm: true,
+      ascExecutor,
+      expoConfigExecutor: async () => ({
+        stdout: JSON.stringify({
+          version: "1.0.0",
+          ios: { bundleIdentifier: "com.example.capabilityfixture" },
+        }),
+        stderr: "",
+      }),
+      xcodeListExecutor: async () => ({
+        stdout: JSON.stringify({ workspace: { schemes: ["App"] } }),
+        stderr: "",
+      }),
+    });
+
+    expect(ascExecutor).toHaveBeenNthCalledWith(3, "asc", [
+      "publish", "appstore",
+      "--app", "6805747041",
+      "--version", "1.0",
+      "--scheme", "App",
+      "--confirm",
+      "--workspace", path.join(root, "ios", "App.xcworkspace"),
+    ], { cwd: root });
+  });
 });

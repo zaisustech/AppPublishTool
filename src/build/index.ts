@@ -1,3 +1,5 @@
+import { promises as fs } from "node:fs";
+import path from "node:path";
 import {
   checkAscAuth,
   AscCommandExecutor,
@@ -43,6 +45,20 @@ export interface BuildResult {
   authProvider: "EAS" | "ASC";
   authDetail?: string;
   detail?: string;
+}
+
+async function discoverLocalIosMetadataVersionString(root: string): Promise<string | null> {
+  const versionRoot = path.join(root, "store", "ios", "metadata", "version");
+  try {
+    const entries = await fs.readdir(versionRoot, { withFileTypes: true });
+    const versions = entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+    return versions.length === 1 ? versions[0] : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -158,7 +174,9 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
     const resolvedTeamId = teamId ?? (typeof configResult.config?.ios?.appleTeamId === "string"
       ? configResult.config.ios.appleTeamId
       : undefined);
-    const versionString = typeof configResult.config?.version === "string" ? configResult.config.version : undefined;
+    const expoVersionString = typeof configResult.config?.version === "string" ? configResult.config.version : undefined;
+    const metadataVersionString = await discoverLocalIosMetadataVersionString(root);
+    const versionString = metadataVersionString ?? expoVersionString;
 
     if (!bundleIdentifier) {
       return {
@@ -182,7 +200,7 @@ export async function runBuild(options: BuildOptions): Promise<BuildResult> {
         authenticated: true,
         authProvider: "ASC",
         authDetail: authResult.detail,
-        detail: `No version found in resolved Expo config`,
+        detail: `No iOS App Store version found in local metadata or resolved Expo config`,
       };
     }
 
