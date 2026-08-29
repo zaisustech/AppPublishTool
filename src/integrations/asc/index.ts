@@ -38,6 +38,8 @@ export {
   uploadScreenshots as uploadAscScreenshots,
   listScreenshots as listAscScreenshots,
   listDeviceTypes as listAscDeviceTypes,
+  resolvePrimaryLocaleId,
+  resolveVersionId,
   type AscScreenshotUploadResult,
   type AscScreenshotValidateResult,
 } from "./screenshots.js";

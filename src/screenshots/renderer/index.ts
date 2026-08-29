@@ -2,7 +2,7 @@ import path from "node:path";
 import { promises as fs } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium, Browser } from "playwright";
-import { resolveScreenTemplate, ScreenEntry, ScreenshotManifest, DEVICE_SIZES, type DeviceSize } from "../types.js";
+import { resolveScreenTemplate, findTemplate, ScreenEntry, ScreenshotManifest, DEVICE_SIZES, type DeviceSize } from "../types.js";
 import { screenshotFilename } from "../slug.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -113,10 +113,25 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
         continue;
       }
 
-      // Use device dimensions for iPhone templates, template dimensions for others
+      // Use device dimensions for iPhone templates, template dimensions for iPad/others
       const isIphone = template.id === "bold-hero" || template.id === "clean-minimal";
-      const canvasWidth = deviceDims && isIphone ? deviceDims.width : template.canvasWidth;
-      const canvasHeight = deviceDims && isIphone ? deviceDims.height : template.canvasHeight;
+      const isIpad = options.device === "ipad";
+      let canvasWidth = template.canvasWidth;
+      let canvasHeight = template.canvasHeight;
+      let effectiveTemplate = template;
+
+      if (isIpad) {
+        // Force ipad-hero template for iPad device regardless of manifest template
+        const ipadTemplate = findTemplate("ipad-hero");
+        if (ipadTemplate) {
+          canvasWidth = deviceDims?.width ?? ipadTemplate.canvasWidth;
+          canvasHeight = deviceDims?.height ?? ipadTemplate.canvasHeight;
+          effectiveTemplate = ipadTemplate;
+        }
+      } else if (deviceDims && isIphone) {
+        canvasWidth = deviceDims.width;
+        canvasHeight = deviceDims.height;
+      }
 
       const page = await browser.newPage({
         viewport: { width: canvasWidth, height: canvasHeight },
@@ -131,7 +146,7 @@ export async function renderManifest(options: RenderOptions): Promise<RenderOutc
           toScreenshotData(screen, screenshotUrls)
         );
 
-        const templateFileUrl = pathToFileURL(path.join(TEMPLATES_ROOT, template.file)).href;
+        const templateFileUrl = pathToFileURL(path.join(TEMPLATES_ROOT, effectiveTemplate.file)).href;
         await page.goto(templateFileUrl);
 
         // The marketing copy block (`.copy`) has no fixed height — its text wraps

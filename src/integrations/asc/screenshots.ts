@@ -170,3 +170,54 @@ export async function listDeviceTypes(
     return [];
   }
 }
+
+/**
+ * Resolves the primary locale's version-localization ID for a given app version.
+ */
+export async function resolvePrimaryLocaleId(
+  appId: string,
+  versionId: string,
+  executor: AscCommandExecutor = defaultAscCommandExecutor
+): Promise<string | null> {
+  try {
+    const { stdout } = await executor(
+      "asc",
+      ["localizations", "list", "--version", versionId, "--output", "json"],
+      {}
+    );
+    const parsed = JSON.parse(stdout);
+    const localizations = parsed.data ?? [];
+    // The first localization is typically the primary one
+    if (localizations.length > 0) {
+      return localizations[0].id;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves the version ID from an app ID and version string.
+ */
+export async function resolveVersionId(
+  appId: string,
+  versionString: string,
+  executor: AscCommandExecutor = defaultAscCommandExecutor
+): Promise<string | null> {
+  try {
+    const { stdout } = await executor(
+      "asc",
+      ["versions", "list", "--app", appId, "--output", "json"],
+      {}
+    );
+    const parsed = JSON.parse(stdout);
+    const versions = parsed.data ?? [];
+    const match = versions.find((v: { attributes?: { versionString?: string } }) =>
+      v.attributes?.versionString === versionString
+    );
+    return match?.id ?? null;
+  } catch {
+    return null;
+  }
+}

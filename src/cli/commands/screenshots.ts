@@ -9,7 +9,7 @@ import { ScreenshotManifest, DEVICE_SIZES, DEFAULT_DEVICE, type DeviceSize } fro
 import { manifestPath } from "../../screenshots/paths.js";
 import { readAppFacts } from "../../state/appFacts.js";
 import { readConfig, resolveScreenshotsOutputDir, resolveScreenshotsRawDir } from "../../state/config.js";
-import { findAscApp, uploadAscScreenshots, type AscCommandExecutor } from "../../integrations/asc/index.js";
+import { findAscApp, uploadAscScreenshots, resolvePrimaryLocaleId, resolveVersionId, type AscCommandExecutor } from "../../integrations/asc/index.js";
 import { findGpcApp, syncScreenshots, type GpcCommandExecutor } from "../../integrations/gpc/index.js";
 import { readPngInfo } from "../../screenshots/pngInfo.js";
 
@@ -130,7 +130,7 @@ export async function runRenderCommand(
   cwd: string,
   outputDirOverride?: string,
   rawDirOverride?: string,
-  device?: DeviceSize
+  device?: "6.5" | "ipad"
 ): Promise<number> {
   const manifest = await readJson<ScreenshotManifest>(manifestPath(cwd));
   if (!manifest) {
@@ -317,16 +317,16 @@ export async function runUploadCommand(
         if (!iosDeviceType && renderedScreens.length > 0) {
           const pngInfo = await readPngInfo(renderedScreens[0].file);
           if (pngInfo.isPng) {
-            if (pngInfo.width === 1290 && pngInfo.height === 2796) {
-              iosDeviceType = "IPHONE_69";
+            if (pngInfo.width === 2048 && pngInfo.height === 2732) {
+              iosDeviceType = "IPAD_PRO_3GEN_129";
             } else if (pngInfo.width === 1242 && pngInfo.height === 2688) {
               iosDeviceType = "IPHONE_65";
             } else {
-              iosDeviceType = "IPHONE_69"; // fallback
+              iosDeviceType = "IPHONE_65"; // fallback
             }
           }
         }
-        iosDeviceType = iosDeviceType || "IPHONE_69";
+        iosDeviceType = iosDeviceType || "IPHONE_65";
 
         if (!version) {
           // Try to find the editable version
@@ -345,64 +345,40 @@ export async function runUploadCommand(
           } else {
             console.log("\n  Uploading...");
 
-            // asc screenshots upload with --app --version expects locale subdirectories
-            // Create a temporary locale directory structure if needed
-            const localeDir = path.join(outputDir, "en-US");
-            let needsCleanup = false;
-
-            // Check if locale directories already exist
-            try {
-              const entries = await fs.readdir(outputDir);
-              const hasLocaleDirs = entries.some(async (entry) => {
-                const stat = await fs.stat(path.join(outputDir, entry));
-                return stat.isDirectory() && entry.match(/^[a-z]{2}(-[A-Z]{2})?$/);
-              });
-
-              if (!hasLocaleDirs) {
-                // Create temporary locale directory and move files
-                await fs.mkdir(localeDir, { recursive: true });
-                for (const { file } of renderedScreens) {
-                  const fileName = path.basename(file);
-                  const destPath = path.join(localeDir, fileName);
-                  await fs.copyFile(file, destPath);
-                }
-                needsCleanup = true;
-              }
-            } catch {
-              // Directory doesn't exist or can't be read
-            }
-
-            try {
-              const result = await uploadAscScreenshots({
-                appId: appResult.appId,
-                version,
-                path: outputDir,
-                deviceType: iosDeviceType,
-                confirm,
-                replace,
-                skipExisting,
-                dryRun,
-              }, ascExecutor);
-
-              if (result.uploaded) {
-                console.log(`  ✓ ${result.detail}`);
-                if (result.uploadedCount !== undefined) {
-                  console.log(`    Uploaded: ${result.uploadedCount} screenshot(s)`);
-                }
-                if (result.skippedCount !== undefined && result.skippedCount > 0) {
-                  console.log(`    Skipped: ${result.skippedCount} screenshot(s)`);
-                }
-              } else {
-                console.error(`  ✗ ${result.detail}`);
+            // Resolve version ID and primary locale ID for direct upload
+            const versionId = await resolveVersionId(appResult.appId!, version, ascExecutor);
+            if (!versionId) {
+              console.error(`  ✗ Could not resolve version "${version}" on ASC`);
+              exitCode = 1;
+            } else {
+              const localeId = await resolvePrimaryLocaleId(appResult.appId!, versionId, ascExecutor);
+              if (!localeId) {
+                console.error(`  ✗ Could not resolve version localizations for version "${version}"`);
                 exitCode = 1;
-              }
-            } finally {
-              // Clean up temporary locale directory if we created it
-              if (needsCleanup) {
-                try {
-                  await fs.rm(localeDir, { recursive: true, force: true });
-                } catch {
-                  // Ignore cleanup errors
+              } else {
+                // Upload each screenshot directly using --version-localization
+                let allSuccess = true;
+                for (const { file } of renderedScreens) {
+                  const result = await uploadAscScreenshots({
+                    versionLocalizationId: localeId,
+                    path: file,
+                    deviceType: iosDeviceType,
+                    confirm,
+                    replace,
+                    skipExisting,
+                    dryRun,
+                  }, ascExecutor);
+
+                  if (result.uploaded) {
+                    console.log(`  ✓ ${path.basename(file)}: ${result.detail}`);
+                  } else {
+                    console.error(`  ✗ ${path.basename(file)}: ${result.detail}`);
+                    allSuccess = false;
+                  }
+                }
+
+                if (!allSuccess) {
+                  exitCode = 1;
                 }
               }
             }

@@ -243,15 +243,15 @@ export function buildCli(): Command {
       "--output-dir <dir>",
       "write rendered PNGs here instead of the configured/default preview directory (one-off override, not persisted)"
     )
-    .option("--device <size>", 'Target device: "6.5" or "6.9" (default: 6.9)', "6.9")
+    .option("--device <size>", 'Target device: "6.5" or "ipad" (default: 6.5)', "6.5")
     .option(...RAW_DIR_OPTION)
     .action(async (opts: { outputDir?: string; rawDir?: string; device?: string }) => {
-      if (opts.device && opts.device !== "6.5" && opts.device !== "6.9") {
-        console.error(`Invalid --device "${opts.device}" — must be "6.5" or "6.9"`);
+      if (opts.device && opts.device !== "6.5" && opts.device !== "ipad") {
+        console.error(`Invalid --device "${opts.device}" — must be "6.5" or "ipad"`);
         process.exitCode = 1;
         return;
       }
-      process.exitCode = await runRenderCommand(process.cwd(), opts.outputDir, opts.rawDir, opts.device as "6.5" | "6.9");
+      process.exitCode = await runRenderCommand(process.cwd(), opts.outputDir, opts.rawDir, opts.device as "6.5" | "ipad");
     });
 
   screenshots

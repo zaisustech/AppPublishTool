@@ -53,9 +53,9 @@ export function resolveScreenTemplate(
   return findTemplate(screen.template ?? manifest.template);
 }
 
-export type TemplateId = "bold-hero" | "clean-minimal" | "hero-phone" | "two-phones";
+export type TemplateId = "bold-hero" | "clean-minimal" | "hero-phone" | "two-phones" | "ipad-hero";
 
-export type DeviceSize = "6.5" | "6.9";
+export type DeviceSize = "6.5" | "ipad";
 
 export interface DeviceDimensions {
   width: number;
@@ -65,10 +65,10 @@ export interface DeviceDimensions {
 
 export const DEVICE_SIZES: Record<DeviceSize, DeviceDimensions> = {
   "6.5": { width: 1242, height: 2688, ascDeviceType: "IPHONE_65" },
-  "6.9": { width: 1290, height: 2796, ascDeviceType: "IPHONE_69" },
+  "ipad": { width: 2048, height: 2732, ascDeviceType: "IPAD_PRO_3GEN_129" },
 };
 
-export const DEFAULT_DEVICE: DeviceSize = "6.9";
+export const DEFAULT_DEVICE: DeviceSize = "6.5";
 
 export interface TemplateDefinition {
   id: TemplateId;
@@ -118,6 +118,15 @@ export const TEMPLATE_REGISTRY: TemplateDefinition[] = [
     canvasHeight: 932,
     posterSelector: ".artboard",
     screenshotSlots: 2,
+    theme: "light",
+  },
+  {
+    id: "ipad-hero",
+    file: "ipad-hero/template.html",
+    canvasWidth: 2048,
+    canvasHeight: 2732,
+    posterSelector: ".poster",
+    screenshotSlots: 1,
     theme: "light",
   },
 ];
