@@ -1,124 +1,73 @@
-# zapp
+# AppPublishTool
 
-Local-first TypeScript CLI + AI-agent skill suite for publishing an Expo/React Native app to the iOS App Store and Google Play.
+Store publishing (App Store + Google Play) for Expo apps, driven by one shell script and one agent skill.
+Works with **Claude Code** (`/app-publish`) and **Codex** (`$app-publish` or `/prompts:app-publish`).
 
 ## Install
 
-```bash
-# From a clone of this repo
-git clone <repo-url>
-cd AppPublishTool
-npm install
-npm run build
-npm link        # makes `zapp` available globally
-```
-
-Then install the platform CLIs:
+Clone the repo, then pick what you need:
 
 ```bash
-zapp install          # installs both asc + gpc
-zapp install --only asc   # iOS only
-zapp install --only gpc   # Android only
+./install.sh --claude                      # Claude Code: skill + /app-publish, for all projects
+./install.sh --codex                       # Codex: skill + /prompts:app-publish, for all projects
+./install.sh --app ~/path/to/expo-app      # copy scripts/publish.sh + ignore rules into one app
+./install.sh --app ~/path/to/expo-app --claude   # also add the skill + /app-publish to that app's .claude/
 ```
 
-- **asc** — [App Store Connect CLI](https://asccli.sh) (Homebrew)
-- **gpc** — [Google Play Console CLI](https://github.com/nicholasgasior/gpc) (npm)
+Add `--dry-run` to see what would be copied. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` override the default home folders.
 
-## Quick start
+Codex custom prompts are deprecated in favour of skills. The installer writes both, so either form works.
+
+## Use (inside an Expo app)
 
 ```bash
-cd my-expo-app
-zapp init            # discover project + scaffold manifest
-zapp doctor          # check publishing readiness
+scripts/publish.sh init                                  # create store/app.json from app.config.ts
+# fill the TODO fields in store/app.json (App Store Connect app ID, subtitle, keywords, URLs)
 ```
 
-## Screenshot pipeline
-
-```bash
-# 1. Import or capture raw screenshots
-zapp screenshots capture --from ./my-screenshots
-
-# 2. Write copy in .publisher/manifest.json (headline, subheadline, feature, badge)
-
-# 3. Validate manifest against app facts
-zapp screenshots plan
-
-# 4. Render store-ready PNGs (1242x2688 for IPHONE_65)
-zapp screenshots render
-
-# 5. Validate dimensions and format
-zapp screenshots validate
-
-# 6. Upload to App Store Connect / Google Play
-zapp screenshots upload --platform ios --version "1.0"
-zapp screenshots upload --platform android
-zapp screenshots upload --platform both --version "1.0"
-```
-
-Rendered screenshots land in `screenshots-preview/` — flat, headline-named PNGs at **1242x2688** (App Store IPHONE_65 native size). No resize needed before upload.
-
-### Upload flags
-
-| Flag | Purpose |
-|------|---------|
-| `--platform ios\|android\|both` | Target platform (default: both) |
-| `--version <semver>` | App Store version string (required for iOS) |
-| `--device-type <type>` | iOS device type (default: IPHONE_65) |
-| `--lang <code>` | Android language code (default: en-US) |
-| `--replace` | Delete existing screenshots before upload (needs `--confirm`) |
-| `--skip-existing` | Skip files already on the store |
-| `--dry-run` | Preview without making changes |
-
-## Core commands
-
-```bash
-zapp discover        # resolve project facts into .publisher/app-facts.json
-zapp doctor          # check environment and publishing readiness
-zapp plan            # dry-run: evaluate what a publish would do
-zapp apply --confirm # execute CREATE decisions from plan
-```
-
-## iOS metadata
-
-`zapp` validates and pushes canonical iOS metadata from:
+Then in the agent:
 
 ```text
-store/ios/metadata/
-├── app-info/<locale>.json
-└── version/<versionString>/<locale>.json
+/app-publish screenshots          # capture 5-10 screens from the iOS simulator
+/app-publish design               # turn them into App Store images
+/app-publish sync-meta            # push listing text (dry-run first)
+/app-publish deploy platform=ios  # metadata, screenshots, build, upload
+/app-publish deploy platform=both submit   # only when you want it sent for review or release
 ```
+
+The same steps work from the shell:
 
 ```bash
-zapp metadata plan
-zapp metadata apply --confirm
+scripts/publish.sh sync-meta --platform both --dry-run
+scripts/publish.sh deploy --platform ios|android|both [--submit] [--dry-run]
 ```
 
-## iOS App Store build mode
+| Command | What it does |
+|---|---|
+| `init` | Creates or updates `store/app.json` from `app.config.ts` (or `app.json`). Never overwrites text you wrote. |
+| `sync-meta` | Pushes listing text: iOS via `asc`, Android via `fastlane supply` (no release). |
+| `screenshots` | Uploads designed iOS screenshots. Requires 5 to 10 PNGs. |
+| `deploy` | Metadata, screenshots, build, and upload for the chosen platform(s). |
 
-Default build mode is EAS. For local iOS App Store upload flow:
+Flags: `--platform ios|android|both` (default `both`), `--dry-run` (changes nothing), `--submit` (needed to send for review or release), `--allow-todo` (push even with TODO fields left; not recommended).
 
-```bash
-zapp build --platform ios --mode app-store --confirm
-zapp build --platform ios --mode app-store --ipa ./MyApp.ipa --confirm
-zapp build --platform ios --mode app-store --ipa ./MyApp.ipa --upload-only --confirm
+## Requirements
+
+- `asc` (App Store Connect CLI), `fastlane`, `python3`, and Node/npm for `expo config`
+- Android: `PLAY_JSON_KEY` plus `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, set in your shell and never committed
+- Create the store apps once by hand in App Store Connect and the Play Console, then paste the Apple ID into `store/app.json`
+
+## Repo layout
+
+```text
+scripts/publish.sh          the deterministic store tool (copied into each app)
+skills/app-publish/SKILL.md the agent skill (shared by Claude and Codex)
+commands/app-publish.md     the /app-publish slash command (thin wrapper around the skill)
+install.sh                  installs the above into Claude, Codex, or an app
 ```
 
-## Android / EAS
+## Not in this kit yet
 
-```bash
-zapp build --platform android
-zapp submit --platform android
-zapp status --platform android
-```
-
-## Auth
-
-```bash
-zapp auth ios                     # configure ASC authentication
-zapp auth android --service-account ./key.json
-```
-
-## Notes
-
-- Run `bunx expo prebuild --platform ios` before a local native release if `app.json` changed.
-- For export compliance, ensure `expo.ios.infoPlist.ITSAppUsesNonExemptEncryption` is set correctly.
+- Android screenshot upload to Play
+- App Store categories, pricing, and availability
+- Optional HTML templates for screenshot design (described in the skill, not built)

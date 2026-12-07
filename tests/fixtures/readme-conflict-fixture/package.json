@@ -1,7 +1,0 @@
-{
-  "name": "readme-conflict-fixture",
-  "version": "1.0.0",
-  "dependencies": {
-    "@react-native-firebase/analytics": "^20.0.0"
-  }
-}

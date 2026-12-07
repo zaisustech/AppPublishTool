@@ -1,9 +1,0 @@
-{
-  "expo": {
-    "name": "E2E Fixture",
-    "slug": "e2e-fixture",
-    "version": "1.0.0",
-    "ios": { "bundleIdentifier": "com.example.e2efixture" },
-    "android": { "package": "com.example.e2efixture" }
-  }
-}

@@ -1,8 +1,0 @@
-{
-  "expo": {
-    "name": "Capability Fixture",
-    "slug": "capability-fixture",
-    "ios": { "bundleIdentifier": "com.example.capabilityfixture" },
-    "android": { "package": "com.example.capabilityfixture" }
-  }
-}
