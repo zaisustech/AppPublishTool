@@ -51,6 +51,21 @@ scripts/publish.sh deploy --platform ios|android|both [--submit] [--dry-run]
 
 Flags: `--platform ios|android|both` (default `both`), `--dry-run` (changes nothing), `--submit` (needed to send for review or release), `--allow-todo` (push even with TODO fields left; not recommended).
 
+## What lands in your app's git repo
+
+Everything the kit generates lives under `store/` and can be committed:
+
+| Path | Created by | Commit? |
+|---|---|---|
+| `store/app.json` | `init` | yes (no secrets) |
+| `store/raw/en-US/*.png` | `/app-publish screenshots` | yes |
+| `store/screenshots/en-US/iphone/*.png` | `/app-publish design` | yes |
+| `store/metadata/**` | `sync-meta`, `deploy` | yes |
+| `.asc/` | build logs and artifacts | ignored |
+| keystores, `.env`, `keystore_credentials.txt` | you | ignored, never commit |
+
+Apps installed before this change may still have `store/raw/` in `.gitignore`. Delete that line to commit the raw screenshots.
+
 ## Requirements
 
 - `asc` (App Store Connect CLI), `fastlane`, `python3`, and Node/npm for `expo config`

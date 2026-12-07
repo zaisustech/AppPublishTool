@@ -76,7 +76,6 @@ install_app() {  # $1 = Expo app root
     add_ignore() { grep -qxF "$1" "$gi" || echo "$1" >> "$gi"; }
     add_ignore "# store publishing (app-publish kit)"
     add_ignore ".asc/"
-    add_ignore "store/raw/"
     add_ignore "*.jks"
     add_ignore "*.keystore"
     add_ignore ".env"

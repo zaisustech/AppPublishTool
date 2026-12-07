@@ -51,7 +51,7 @@ load_cfg() {
   [ -f store/app.json ] || { echo "stop: no store/app.json. Run: scripts/publish.sh init" >&2; exit 1; }
   APP_ID=$(cfg_get ios.appId); VERSION=$(cfg_get version); SCHEME=$(cfg_get ios.scheme)
   PKG=$(cfg_get android.package); TRACK=$(cfg_get android.track)
-  OUT=.asc/publish; mkdir -p "$OUT"
+  OUT=store/metadata; mkdir -p "$OUT"
 }
 
 # ---------- init ----------
@@ -176,13 +176,13 @@ gen_metadata() {
 import json, os
 d = json.load(open('store/app.json')); v = d['version']
 for loc, m in d['locales'].items():
-    ios = f'.asc/publish/metadata/ios/version/{v}'; app = '.asc/publish/metadata/ios/app-info'
+    ios = f'store/metadata/ios/version/{v}'; app = 'store/metadata/ios/app-info'
     os.makedirs(ios, exist_ok=True); os.makedirs(app, exist_ok=True)
     json.dump({k: v2 for k, v2 in ({k: m.get(k, '') for k in ['keywords', 'marketingUrl', 'promotionalText', 'supportUrl', 'whatsNew']} | {'description': m['fullDescription']}).items() if v2},
               open(f'{ios}/{loc}.json', 'w'), indent=2)
     json.dump({k: v2 for k, v2 in {'name': m['title'], 'subtitle': m.get('subtitle', ''), 'privacyPolicyUrl': m.get('privacyPolicyUrl', '')}.items() if v2},
               open(f'{app}/{loc}.json', 'w'), indent=2)
-    a = f'.asc/publish/metadata/android/{loc}'; os.makedirs(f'{a}/changelogs', exist_ok=True)
+    a = f'store/metadata/android/{loc}'; os.makedirs(f'{a}/changelogs', exist_ok=True)
     open(f'{a}/title.txt', 'w').write(m['title'])
     open(f'{a}/short_description.txt', 'w').write(m['shortDescription'])
     open(f'{a}/full_description.txt', 'w').write(m['fullDescription'])
@@ -199,7 +199,7 @@ ensure_version() {
 do_metadata() {
   gen_metadata
   ensure_version
-  asc metadata push --app "$APP_ID" --version "$VERSION" --platform IOS --dir "$OUT/metadata/ios" $([ $DRY = 1 ] && echo --dry-run)
+  asc metadata push --app "$APP_ID" --version "$VERSION" --platform IOS --dir "$OUT/ios" $([ $DRY = 1 ] && echo --dry-run)
   asc age-rating edit --app "$APP_ID" --gambling "$(python3 -I -c "import json;print(str(json.load(open('store/app.json'))['ageRating']['gambling']).lower())")" || true
 }
 
@@ -209,7 +209,7 @@ do_android_meta() {
   : "${PLAY_JSON_KEY:?set PLAY_JSON_KEY (service-account json path)}"
   if [ $DRY = 1 ]; then echo "[dry-run] would push Play listing text for $PKG (no release)"; return; fi
   fastlane supply --package_name "$PKG" --json_key "$PLAY_JSON_KEY" \
-    --metadata_path "$OUT/metadata/android" \
+    --metadata_path "$OUT/android" \
     --skip_upload_apk --skip_upload_aab --skip_upload_images --skip_upload_screenshots
 }
 
@@ -233,7 +233,7 @@ do_ios() {
   local runner; runner=$(command -v bunx >/dev/null && echo bunx || echo npx)
   [ -d ios ] || $runner expo prebuild --platform ios
   asc publish appstore --app "$APP_ID" --workspace "ios/$SCHEME.xcworkspace" --scheme "$SCHEME" \
-    --version "$VERSION" --wait --metadata-dir "$OUT/metadata/ios" \
+    --version "$VERSION" --wait --metadata-dir "$OUT/ios" \
     $([ $SUBMIT = 1 ] && echo "--submit --confirm") $([ $DRY = 1 ] && echo --dry-run)
 }
 
@@ -245,7 +245,7 @@ do_android() {
   (bunx expo prebuild --platform android && cd android && ./gradlew bundleRelease)
   fastlane supply --package_name "$PKG" --json_key "$PLAY_JSON_KEY" --track "$TRACK" \
     --aab android/app/build/outputs/bundle/release/app-release.aab \
-    --metadata_path "$OUT/metadata/android" --skip_upload_images --skip_upload_screenshots \
+    --metadata_path "$OUT/android" --skip_upload_images --skip_upload_screenshots \
     --release_status "$([ $SUBMIT = 1 ] && echo completed || echo draft)"
 }
 
